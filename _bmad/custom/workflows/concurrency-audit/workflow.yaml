@@ -1,0 +1,72 @@
+# BMAD Builder (bmb) Custom Workflow: Concurrency & Real-Time Sync Consistency Audit
+id: bmad-concurrency-sync-review
+name: "LabSync 并发安全与实时状态强同步专项审查工作流"
+version: "1.2.0"
+module: "bmb"
+author: "LabSync 研发小组"
+phase: "implementation.code-review"
+
+description: >
+  在常规 BMAD code-review 阶段自动注入专项静态与动态审查门禁，强制校验：
+  (1) 数据库事务边界与 BEGIN IMMEDIATE 排他写锁；
+  (2) 乐观锁版本号 CAS（UPDATE ... WHERE id = ? AND version = ?）及 409 冲突响应体完整性；
+  (3) 任何写操作提交时是否原子递增 global_seq 并触发 WebSocket 增量广播；
+  (4) 前端状态机是否正确处理 seq 缺口检测（Gap Detection）与 /api/state/snapshot 全量自愈；
+  (5) 写接口幂等性 Idempotency-Key 校验。
+
+inputs:
+  required_artifacts:
+    - "_bmad-output/planning-artifacts/architecture.md"
+    - "_bmad-output/planning-artifacts/project-context.md"
+    - "_bmad-output/planning-artifacts/epics.md"
+  target_paths:
+    - "src/backend/"
+    - "src/frontend/"
+    - "tests/"
+
+gates:
+  - id: GATE-CONC-01
+    name: "事务边界与排他写锁检查"
+    adr_ref: "ADR-001"
+    rule_ref: "RULE-01"
+    severity: "BLOCKER"
+    check: "所有预约创建、修改、释放、候补递补、紧急插队必须在显式 BEGIN IMMEDIATE 事务内完成，禁止先 SELECT 后在事务外 UPDATE。"
+
+  - id: GATE-CONC-02
+    name: "乐观锁 CAS 版本校验检查"
+    adr_ref: "ADR-001"
+    rule_ref: "RULE-02"
+    severity: "BLOCKER"
+    check: "更新预约记录时 WHERE 子句必须包含 id = ? AND version = ?，更新后检查 rowcount == 1，否则返回 HTTP 409 并附带 latest_snapshot。"
+
+  - id: GATE-SYNC-01
+    name: "全局单调序列号原子递增检查"
+    adr_ref: "ADR-002"
+    rule_ref: "RULE-03"
+    severity: "BLOCKER"
+    check: "每次成功的状态变更写事务必须在同一事务内执行 meta_state.global_seq = global_seq + 1，并将该 seq 写入广播事件载荷。"
+
+  - id: GATE-SYNC-02
+    name: "前端缺口检测与快照自愈检查"
+    adr_ref: "ADR-002"
+    rule_ref: "RULE-04"
+    severity: "CRITICAL"
+    check: "前端 WS 消费逻辑必须校验 incoming.seq === localSeq + 1；若 incoming.seq <= localSeq 则幂等丢弃；若 incoming.seq > localSeq + 1 则立即挂起并请求 GET /api/state/snapshot 对齐。"
+
+  - id: GATE-IDEM-01
+    name: "写接口幂等 Token 检查"
+    adr_ref: "ADR-006"
+    rule_ref: "RULE-07"
+    severity: "MAJOR"
+    check: "POST /api/reservations 与 PATCH /api/reservations/{id} 必须支持 Idempotency-Key 请求头，重复提交返回原缓存结果而不重复扣减配额或创建双单。"
+
+  - id: GATE-TEST-01
+    name: "自动化并发与丢包测试覆盖检查"
+    adr_ref: "ADR-001, ADR-002"
+    rule_ref: "RULE-09"
+    severity: "BLOCKER"
+    check: "必须包含多协程并发抢占同一 GPU 时段压测（仅 1 成功，其余 409）以及模拟 WebSocket 丢包/乱序触发 snapshot 对齐的自动化测试。"
+
+outputs:
+  report_format: "markdown"
+  pass_criteria: "Zero BLOCKER and zero CRITICAL violations."
