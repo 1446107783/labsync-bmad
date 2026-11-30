@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LabSync — 课题组 GPU 算力与实验设备协同调度控制台</title>
+  <link rel="stylesheet" href="/static/styles.css?v=2.2" />
+</head>
+<body>
+
+  <!-- ==================== 1. 独立全屏登录 / 注册页 ==================== -->
+  <div id="auth-screen" class="auth-screen">
+    <section class="auth-hero">
+      <div class="brand-mark">
+        <div class="brand-icon">LS</div>
+        <span>LabSync 科研算力调度平台</span>
+      </div>
+      <div class="hero-copy">
+        <h2>零冲突 · 强同步<br />课题组 GPU 与仪器协同中枢</h2>
+        <p>面向高校科研团队的高并发算力排班系统，通过数据库排他事务、乐观锁 CAS 与全局单调序列号，彻底告别微信接龙抢卡与画面不同步。</p>
+        <div class="hero-features">
+          <div class="hero-feat">
+            <span class="feat-dot" style="background:#38bdf8;"></span>
+            <div><strong>高并发零双花控制（ADR-001）</strong><span>SQLite WAL + 乐观锁版本号 CAS，冲突毫秒级拦截并独立落盘审计</span></div>
+          </div>
+          <div class="hero-feat">
+            <span class="feat-dot" style="background:#34d399;"></span>
+            <div><strong>全员零漂移强同步（ADR-002）</strong><span>单调递增 global_seq 增量广播，弱网丢包自动触发快照自愈</span></div>
+          </div>
+          <div class="hero-feat">
+            <span class="feat-dot" style="background:#fbbf24;"></span>
+            <div><strong>多维视图与配额治理（14 Stories）</strong><span>7 天可视化时间轴、候补自动递补、紧急插队审批与窗口机时统计</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="hero-foot">BMAD-Method v6.12.1 · FastAPI + SQLite WAL 实时调度控制台</div>
+    </section>
+
+    <section class="auth-panel-wrap">
+      <div class="auth-card">
+        <h1>欢迎使用 LabSync</h1>
+        <p class="sub">请登录课题组账号，或注册新科研成员加入调度池</p>
+
+        <div class="auth-tabs">
+          <button id="auth-tab-login" class="auth-tab active" type="button">账号登录</button>
+          <button id="auth-tab-register" class="auth-tab" type="button">新成员注册</button>
+        </div>
+
+        <div id="auth-error-box" class="auth-error hidden"></div>
+
+        <form id="login-form">
+          <div class="form-group">
+            <label for="login-username">用户名</label>
+            <input id="login-username" type="text" placeholder="请输入用户名，如 alice / bob / admin" value="alice" required />
+          </div>
+          <div class="form-group">
+            <label for="login-password">密码</label>
+            <input id="login-password" type="password" placeholder="演示密码 123456（管理员 admin123）" value="123456" required />
+          </div>
+          <button type="submit" class="btn btn-primary btn-full">登录进入控制台</button>
+
+          <div class="demo-quick">
+            <span class="demo-quick-label">答辩快捷体验（点击自动填充并登录）：</span>
+            <div class="demo-quick-btns">
+              <button type="button" class="btn btn-secondary btn-sm" data-quick-login="alice:123456">陈思远 (Student)</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-quick-login="bob:123456">李明 (Student)</button>
+              <button type="button" class="btn btn-warn btn-sm" data-quick-login="admin:admin123">张教授 (Admin)</button>
+              <button type="button" id="btn-guest-enter" class="btn btn-ghost btn-sm">游客只读预览</button>
+            </div>
+          </div>
+        </form>
+
+        <form id="register-form" class="hidden">
+          <div class="form-group">
+            <label for="reg-username">用户名（3-24位小写字母/数字/下划线）</label>
+            <input id="reg-username" type="text" placeholder="例如 zhangwei" required />
+          </div>
+          <div class="form-group">
+            <label for="reg-display">科研姓名</label>
+            <input id="reg-display" type="text" placeholder="例如 张伟" required />
+          </div>
+          <div class="form-group">
+            <label for="reg-password">登录密码（至少 6 位）</label>
+            <input id="reg-password" type="password" minlength="6" placeholder="请输入密码" required />
+          </div>
+          <button type="submit" class="btn btn-primary btn-full">完成注册并进入系统</button>
+        </form>
+      </div>
+    </section>
+  </div>
+
+  <!-- ==================== 2. 左侧导航多视图主工作台 ==================== -->
+  <div id="app-shell" class="app-shell hidden">
+    <aside class="sidebar">
+      <div class="side-brand">
+        <div class="brand-icon">LS</div>
+        <div>
+          <h1>LabSync</h1>
+          <span>算力协同调度台</span>
+        </div>
+      </div>
+
+      <nav class="nav-list" aria-label="主导航">
+        <button class="nav-item active" data-view="overview" type="button">
+          <span class="nav-left"><svg class="ico" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg> 总览与热力图</span>
+          <span class="nav-badge" id="nav-badge-online">6</span>
+        </button>
+        <button class="nav-item" data-view="timeline" type="button">
+          <span class="nav-left"><svg class="ico" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="9" y1="4" x2="9" y2="22"/></svg> 7 天时间轴矩阵</span>
+          <span class="nav-badge" id="nav-badge-active">2</span>
+        </button>
+        <button class="nav-item" data-view="bookings" type="button">
+          <span class="nav-left"><svg class="ico" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg> 预约、候补与插队</span>
+          <span class="nav-badge" id="nav-badge-queue">0</span>
+        </button>
+        <button class="nav-item" data-view="idle" type="button">
+          <span class="nav-left"><svg class="ico" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> 闲置算力公告</span>
+          <span class="nav-badge" id="nav-badge-idle">1</span>
+        </button>
+        <button class="nav-item" data-view="analytics" type="button">
+          <span class="nav-left"><svg class="ico" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg> 机时统计与审计</span>
+        </button>
+        <button class="nav-item" data-view="admin" type="button">
+          <span class="nav-left"><svg class="ico" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg> 管理员治理台</span>
+        </button>
+      </nav>
+
+      <div class="side-user">
+        <div class="user-row">
+          <div id="side-avatar" class="avatar">陈</div>
+          <div class="user-meta">
+            <strong id="side-user-name">陈思远</strong>
+            <span id="side-user-role">Student 角色</span>
+          </div>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <button id="btn-switch-account" class="btn btn-secondary btn-sm" style="flex:1;" type="button">切换账号</button>
+          <button id="btn-logout" class="btn btn-ghost btn-sm" type="button">退出</button>
+        </div>
+      </div>
+    </aside>
+
+    <div class="workspace">
+      <header class="topbar">
+        <div>
+          <div id="topbar-title" class="page-title">总览与实时资源热力图</div>
+          <div id="topbar-sub" class="page-sub">全员实时增量同步 · 乐观锁 CAS 并发防冲突</div>
+        </div>
+        <div class="top-actions">
+          <div id="sync-pill" class="sync-pill synced">
+            <span class="pulse"></span>
+            <span id="sync-status-text">已同步 · seq #1</span>
+          </div>
+          <button id="btn-theme-toggle" class="btn btn-ghost btn-sm" type="button" title="切换浅色/深色主题">深色模式</button>
+          <button id="btn-copy-lan" class="btn btn-secondary btn-sm" type="button">复制局域网链接</button>
+          <button id="btn-sim-gap" class="btn btn-ghost btn-sm" type="button">模拟丢包补帧</button>
+          <button id="btn-new-res" class="btn btn-primary" type="button">+ 新建预约</button>
+          <button id="btn-export-csv" class="btn btn-secondary" type="button">导出 CSV</button>
+        </div>
+      </header>
+
+      <div id="alert-banner" class="alert-banner hidden">
+        <span id="alert-text"></span>
+        <button id="btn-close-alert" class="btn btn-ghost btn-sm" type="button">关闭</button>
+      </div>
+
+      <div class="view-container">
+        <!-- View 1: Overview & Heatmap -->
+        <section id="view-overview" class="view-section active">
+          <div class="kpi-grid">
+            <div class="kpi-card"><div class="kpi-label">在线算力与仪器</div><div class="kpi-value" id="kpi-online">6 / 6</div></div>
+            <div class="kpi-card"><div class="kpi-label">活跃 / 待签到预约</div><div class="kpi-value" id="kpi-active">2</div></div>
+            <div class="kpi-card"><div class="kpi-label">候补排队人数</div><div class="kpi-value" id="kpi-waitlist">0</div></div>
+            <div class="kpi-card"><div class="kpi-label">全局同步序列号</div><div class="kpi-value mono" id="kpi-seq">#1</div></div>
+          </div>
+
+          <div class="split-2">
+            <div class="panel">
+              <div class="panel-header">
+                <h2>实时资源池热力图</h2>
+                <span class="hint">点击任意卡片可直接预约或加入候补</span>
+              </div>
+              <div id="resource-grid" class="resource-grid"></div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-header">
+                <h2>实时变更动态流</h2>
+                <span class="hint">按 global_seq 倒序</span>
+              </div>
+              <div id="event-feed" class="mini-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- View 2: 7-Day Visual Timeline Matrix -->
+        <section id="view-timeline" class="view-section">
+          <div class="panel">
+            <div class="panel-header">
+              <h2>未来 7 天可视化排班甘特图</h2>
+              <div class="legend-row">
+                <span class="legend-dot active"></span>运行中
+                <span class="legend-dot pending"></span>待签到
+                <span class="legend-dot emergency"></span>紧急插队
+              </div>
+            </div>
+            <div id="timeline-matrix" class="timeline-matrix"></div>
+          </div>
+        </section>
+
+        <!-- View 3: Bookings, Waitlist & Emergency -->
+        <section id="view-bookings" class="view-section">
+          <div class="panel">
+            <div class="panel-header">
+              <h2>预约排班列表（乐观锁 CAS 协同编辑与转让）</h2>
+              <button id="btn-emergency" class="btn btn-warn btn-sm" type="button">+ 提交紧急插队申请</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>ID / 版本</th><th>资源</th><th>科研任务</th><th>持有人</th><th>起止时段 (UTC)</th><th>状态</th><th>操作</th></tr>
+                </thead>
+                <tbody id="reservation-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="split-2">
+            <div class="panel">
+              <div class="panel-header"><h2>候补队列（释放后自动递补）</h2></div>
+              <div id="waitlist-list" class="mini-list"></div>
+            </div>
+            <div class="panel">
+              <div class="panel-header"><h2>紧急插队审批流</h2><span class="hint">管理员可原子重排</span></div>
+              <div id="emergency-list" class="mini-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- View 4: Idle Board -->
+        <section id="view-idle" class="view-section">
+          <div class="panel">
+            <div class="panel-header">
+              <h2>闲置算力公告板（Story 4.3 · FR-14）</h2>
+              <button id="btn-idle-post" class="btn btn-primary btn-sm" type="button">+ 发布闲置算力</button>
+            </div>
+            <div id="idle-list" class="resource-grid"></div>
+          </div>
+        </section>
+
+        <!-- View 5: Analytics & Audit -->
+        <section id="view-analytics" class="view-section">
+          <div class="split-2">
+            <div class="panel">
+              <div class="panel-header">
+                <h2>窗口有效机时利用率（FR-12）</h2>
+                <div style="display:flex;gap:6px;">
+                  <button class="btn btn-primary btn-sm" id="btn-stats-7d" type="button">近 7 日</button>
+                  <button class="btn btn-ghost btn-sm" id="btn-stats-30d" type="button">近 30 日</button>
+                </div>
+              </div>
+              <div id="stats-box" class="mini-list" style="margin-bottom:16px;"></div>
+              <h2 style="font-size:14px;margin-bottom:10px;">成员有效机时与爽约率</h2>
+              <div id="member-stats-box" class="mini-list"></div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-header">
+                <h2>不可篡改操作审计日志（FR-13）</h2>
+                <span class="hint">含独立落盘的 409 冲突记录</span>
+              </div>
+              <div id="audit-box" class="mini-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- View 6: Admin Governance Console -->
+        <section id="view-admin" class="view-section">
+          <div id="admin-guard-msg" class="panel">
+            <strong>权限受限 [403]：</strong>当前非管理员身份。请点击左下角「切换账号」，选择 <strong>张教授 (Admin)</strong> 登录后进入治理台。
+          </div>
+          <div id="admin-panel-body" class="hidden">
+            <div class="split-2">
+              <div class="panel">
+                <div class="panel-header"><h2>资源池状态管理（FR-02）</h2><span class="hint">维护态资源自动拦截新建预约</span></div>
+                <div id="admin-res-status-list" class="mini-list"></div>
+              </div>
+              <div>
+                <div class="panel">
+                  <div class="panel-header"><h2>新增 GPU 节点 / 实验仪器</h2></div>
+                  <form id="admin-add-res-form">
+                    <div class="form-row">
+                      <div class="form-group"><label for="ar-id">资源 ID</label><input id="ar-id" type="text" placeholder="gpu-h800-0" required /></div>
+                      <div class="form-group"><label for="ar-name">显示名称</label><input id="ar-name" type="text" placeholder="H800-SXM #0" required /></div>
+                    </div>
+                    <div class="form-row">
+                      <div class="form-group"><label for="ar-cat">资源类别</label><select id="ar-cat"><option value="GPU">GPU 算力卡</option><option value="EQUIPMENT">精密实验仪器</option></select></div>
+                      <div class="form-group"><label for="ar-mem">显存 GB（仪器填 0）</label><input id="ar-mem" type="number" value="80" min="0" /></div>
+                    </div>
+                    <div class="form-group"><label for="ar-spec">节点与规格</label><input id="ar-spec" type="text" placeholder="node-gpu-03 · NVIDIA H800 80GB" required /></div>
+                    <button type="submit" class="btn btn-primary btn-sm">建档并广播上线</button>
+                  </form>
+                </div>
+                <div class="panel">
+                  <div class="panel-header"><h2>课题组配额与并发上限（FR-03）</h2></div>
+                  <form id="admin-quota-form">
+                    <div class="form-row">
+                      <div class="form-group"><label for="aq-conc">单人最大并行卡数</label><input id="aq-conc" type="number" value="2" min="1" max="16" required /></div>
+                      <div class="form-group"><label for="aq-dur">单次最长预约(h)</label><input id="aq-dur" type="number" value="24" min="1" max="168" required /></div>
+                    </div>
+                    <button type="submit" class="btn btn-warn btn-sm">保存配额规则</button>
+                  </form>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+    <nav class="mobile-nav" aria-label="移动端底部导航">
+      <button class="mobile-nav-btn active" data-view="overview" type="button"><svg class="ico" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>总览</span></button>
+      <button class="mobile-nav-btn" data-view="timeline" type="button"><svg class="ico" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/></svg><span>时间轴</span></button>
+      <button class="mobile-nav-btn" data-view="bookings" type="button"><svg class="ico" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg><span>预约</span></button>
+      <button class="mobile-nav-btn" data-view="idle" type="button"><svg class="ico" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg><span>闲置</span></button>
+      <button class="mobile-nav-btn" data-view="analytics" type="button"><svg class="ico" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg><span>统计</span></button>
+      <button class="mobile-nav-btn" data-view="admin" type="button"><svg class="ico" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg><span>管理</span></button>
+    </nav>
+  </div>
+
+  <!-- Create Modal -->
+  <div id="modal-backdrop" class="modal-backdrop hidden">
+    <div class="modal">
+      <h3 id="modal-title">新建算力 / 仪器预约</h3>
+      <form id="modal-form">
+        <div class="form-group"><label for="form-resource">目标资源</label><select id="form-resource" required></select></div>
+        <div class="form-group"><label for="form-title">任务说明 / 理由</label><input id="form-title" type="text" placeholder="例如：NeurIPS 消融实验训练" required /></div>
+        <div class="form-row">
+          <div class="form-group"><label for="form-start-offset">开始偏移（小时）</label><input id="form-start-offset" type="number" value="2" min="0" max="160" required /></div>
+          <div class="form-group"><label for="form-duration">持续时长（小时）</label><input id="form-duration" type="number" value="2" min="1" max="24" required /></div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" id="btn-modal-cancel" class="btn btn-secondary">取消</button>
+          <button type="submit" class="btn btn-primary">确认提交</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Edit / Transfer Modal (CAS) -->
+  <div id="edit-backdrop" class="modal-backdrop hidden">
+    <div class="modal">
+      <h3>协同修改 / 转让预约 <span id="edit-ver-badge" class="badge badge-blue">基于 v1</span></h3>
+      <form id="edit-form">
+        <input id="edit-id" type="hidden" />
+        <input id="edit-expected-ver" type="hidden" />
+        <div class="form-group"><label for="edit-title">任务标题</label><input id="edit-title" type="text" required /></div>
+        <div class="form-group"><label for="edit-transfer-user">转让给同组成员</label><select id="edit-transfer-user"></select></div>
+        <div class="form-group"><label for="edit-end-delta">调整结束时间（小时，如 0 / +2 / -1）</label><input id="edit-end-delta" type="number" value="0" min="-12" max="12" /></div>
+        <div class="modal-actions">
+          <button type="button" id="btn-edit-cancel" class="btn btn-secondary">取消</button>
+          <button type="submit" class="btn btn-primary">携带版本号提交 (CAS)</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="/static/app.js?v=2.2"></script>
+</body>
+</html>
