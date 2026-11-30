@@ -1,7 +1,7 @@
 # LabSync Implementation Sprint Status (Two Sprints, 14 Stories)
 project: "LabSync"
 bmad_version: "6.12.1"
-current_status: "sprint-2-in-progress"
+current_status: "code-review-and-qa"
 custom_review_workflow: "bmad-concurrency-sync-review"
 
 sprints:
@@ -71,21 +71,21 @@ sprints:
         epic: "Epic 2"
         title: "紧急科研插队审批流"
         fr_ref: "FR-08"
-        status: "in-progress"
+        status: "done"
         review_rounds: 1
         rework_count: 0
       - id: "Story 3.1"
         epic: "Epic 3"
         title: "实时全局资源热力图与时间轴看板"
         fr_ref: "FR-09"
-        status: "in-progress"
+        status: "done"
         review_rounds: 1
         rework_count: 0
       - id: "Story 3.2"
         epic: "Epic 3"
         title: "序列号增量同步与断线自动补帧"
         fr_ref: "FR-10"
-        status: "in-progress"
+        status: "done"
         review_rounds: 2
         rework_count: 1
         bmb_gate_triggered: "GATE-SYNC-02"
@@ -93,28 +93,28 @@ sprints:
         epic: "Epic 3"
         title: "实时变更动态流与个人冲突/递补提醒"
         fr_ref: "FR-11"
-        status: "in-progress"
+        status: "done"
         review_rounds: 1
         rework_count: 0
       - id: "Story 4.1"
         epic: "Epic 4"
         title: "成员与设备机时利用率统计看板"
         fr_ref: "FR-12"
-        status: "in-progress"
+        status: "done"
         review_rounds: 1
         rework_count: 0
       - id: "Story 4.2"
         epic: "Epic 4"
         title: "不可篡改操作审计日志"
         fr_ref: "FR-13"
-        status: "in-progress"
+        status: "done"
         review_rounds: 1
         rework_count: 0
       - id: "Story 4.3"
         epic: "Epic 4"
         title: "【实验 A 对照组】闲置算力公告板 Story Y"
         fr_ref: "FR-14"
-        status: "in-progress"
+        status: "done"
         experiment_group: "control"
         review_rounds: 3
         rework_count: 2
@@ -123,5 +123,5 @@ sprints:
 summary:
   total_epics: 4
   total_stories: 14
-  completed_stories: 7
+  completed_stories: 14
   experiment_b_status: "exempted_per_assignment_scope"
