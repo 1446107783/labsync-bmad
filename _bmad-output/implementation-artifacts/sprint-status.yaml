@@ -125,5 +125,5 @@ summary:
   total_stories: 14
   completed_stories: 14
   experiment_b_status: "exempted_per_assignment_scope"
-  qa_regression_tests: "21/21 passed"
+  qa_regression_tests: "23/23 passed"
   final_status: "ready-for-submission"

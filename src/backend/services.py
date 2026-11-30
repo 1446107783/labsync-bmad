@@ -412,6 +412,52 @@ def create_resource(db: Database, user: Dict[str, Any], data: Dict[str, Any]) ->
         return {"resource": resource, "seq": seq}, [ev]
 
 
+def update_resource(
+    db: Database, user: Dict[str, Any], resource_id: str, data: Dict[str, Any]
+) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
+    """Edit existing resource profile fields (FR-02)."""
+    if data.get("category") is not None and data["category"] not in ("GPU", "EQUIPMENT"):
+        raise HTTPException(status_code=400, detail={"error_code": "INVALID_CATEGORY", "message": "类别必须为 GPU 或 EQUIPMENT"})
+    with db.write_tx() as conn:
+        row = conn.execute("SELECT * FROM resources WHERE id = ?", (resource_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail={"error_code": "NOT_FOUND", "message": "资源不存在"})
+        new_name = data.get("name") if data.get("name") is not None else row["name"]
+        new_cat = data.get("category") if data.get("category") is not None else row["category"]
+        new_host = data.get("node_host") if data.get("node_host") is not None else row["node_host"]
+        new_spec = data.get("spec") if data.get("spec") is not None else row["spec"]
+        new_mem = data.get("memory_gb") if data.get("memory_gb") is not None else row["memory_gb"]
+        conn.execute(
+            "UPDATE resources SET name = ?, category = ?, node_host = ?, spec = ?, memory_gb = ? WHERE id = ?",
+            (new_name, new_cat, new_host, new_spec, new_mem, resource_id),
+        )
+        seq = bump_global_seq(conn)
+        updated = dict(conn.execute("SELECT * FROM resources WHERE id = ?", (resource_id,)).fetchone())
+        record_audit(
+            conn,
+            seq=seq,
+            actor_id=user["id"],
+            actor_name=user["display_name"],
+            action="RESOURCE_UPDATED",
+            resource_id=resource_id,
+            entity_type="resource",
+            entity_id=resource_id,
+            outcome="SUCCESS",
+            detail={"before": dict(row), "after": updated},
+        )
+        ev = record_event(
+            conn,
+            seq=seq,
+            event_type="RESOURCE_UPDATED",
+            actor_name=user["display_name"],
+            target_user_id=None,
+            resource_id=resource_id,
+            summary=f"{user['display_name']} 更新了资源资料：{updated['name']} ({updated['spec']})",
+            payload={"resource": updated},
+        )
+        return {"resource": updated, "seq": seq}, [ev]
+
+
 def update_resource_status(
     db: Database, user: Dict[str, Any], resource_id: str, new_status: str
 ) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
@@ -1164,6 +1210,18 @@ def reclaim_expired_reservations(db: Database, now_dt: Optional[datetime] = None
             )
             seq = bump_global_seq(conn)
             updated = _fetch_reservation_with_user(conn, row["id"])
+            record_audit(
+                conn,
+                seq=seq,
+                actor_id=None,
+                actor_name="AutoReclaimer",
+                action="RESERVATION_COMPLETED",
+                resource_id=row["resource_id"],
+                entity_type="reservation",
+                entity_id=str(row["id"]),
+                outcome="SUCCESS",
+                detail={"reason": "SCHEDULED_END_REACHED"},
+            )
             events.append(
                 record_event(
                     conn,
@@ -1176,6 +1234,7 @@ def reclaim_expired_reservations(db: Database, now_dt: Optional[datetime] = None
                     payload={"reservation": updated},
                 )
             )
+            events.extend(_try_promote_waitlist_in_tx(conn, row["resource_id"], actor_name="AutoReclaimer"))
     return events
 
 

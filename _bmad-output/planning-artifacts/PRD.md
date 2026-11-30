@@ -34,9 +34,9 @@
 | NFR 编号 | 量化指标 | 对应 ADR | 自动化测试 / 验收证据 |
 | :--- | :--- | :--- | :--- |
 | **NFR-01** | 20 路抢占与 10 路 CAS 并发下 0 双花、0 覆盖写，仅 1 成功 | `ADR-001`、`ADR-006` | `tests/test_concurrency.py`（含 19 条与 9 条持久化冲突审计断言） |
-| **NFR-02** | WS 广播 P95 `< 200ms`；连续事件快照请求数为 0；丢包跳号单次快照 100% 自愈 | `ADR-002` | `tests/test_ws_sync.py` + 双窗浏览器网络面板验收 |
-| **NFR-03** | SQLite WAL 单命令零外设冷启动 `< 3s` | `ADR-003`、`ADR-004` | Uvicorn 新库冷启动实测 `0.856–0.928s` |
-| **NFR-04** | 全量回归测试 100% 通过；所有状态变更与 409 冲突审计可组合追溯 | `ADR-005`、`RULE-08` | `tests/test_core_stories.py` + `tests/test_experiment_a.py`（共 17 项用例全通过） |
+| **NFR-02** | WS 广播 P95 `< 200ms`（实测 14.7–27.4ms）；连续事件快照请求数为 0；丢包跳号单次快照 100% 自愈 | `ADR-002` | `tests/test_ws_sync.py` + 双窗浏览器网络面板验收 |
+| **NFR-03** | SQLite WAL 单命令零外设冷启动 `< 3s` | `ADR-003`、`ADR-004` | Uvicorn 新库冷启动实测 `0.260s`（沙箱）/ `~1.10s`（Windows 实机），均 `< 3s` |
+| **NFR-04** | 全量回归测试 100% 通过；所有状态变更与 409 冲突审计可组合追溯 | `ADR-005`、`RULE-08` | `tests/test_core_stories.py` + `tests/test_experiment_a.py`（共 23 项用例全通过（100% PASS）） |
 
 ### 典型端到端追溯样例
 1. `FR-04（原子时段预约）` → `ADR-001 / ADR-006` → `Story 2.1` → `tests/test_concurrency.py::test_20_way_concurrent_booking_zero_double_spend`

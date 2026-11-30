@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>LabSync — 课题组 GPU 算力与实验设备协同调度控制台</title>
-  <link rel="stylesheet" href="/static/styles.css?v=2.2" />
+  <link rel="stylesheet" href="/static/styles.css?v=2.3" />
 </head>
 <body>
 
@@ -364,6 +364,27 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=2.2"></script>
+    <!-- Edit Resource Modal (FR-02) -->
+  <div id="edit-res-backdrop" class="modal-backdrop hidden">
+    <div class="modal">
+      <h3>编辑资源资料 <span id="er-id-badge" class="badge badge-blue"></span></h3>
+      <form id="edit-res-form">
+        <input id="er-id" type="hidden" />
+        <div class="form-group"><label for="er-name">资源名称</label><input id="er-name" type="text" required /></div>
+        <div class="form-row">
+          <div class="form-group"><label for="er-cat">类别</label><select id="er-cat"><option value="GPU">GPU</option><option value="EQUIPMENT">EQUIPMENT</option></select></div>
+          <div class="form-group"><label for="er-mem">显存 GB</label><input id="er-mem" type="number" min="0" required /></div>
+        </div>
+        <div class="form-group"><label for="er-host">所属节点 / 实验室</label><input id="er-host" type="text" required /></div>
+        <div class="form-group"><label for="er-spec">规格说明</label><input id="er-spec" type="text" required /></div>
+        <div class="modal-actions">
+          <button type="button" id="btn-er-cancel" class="btn btn-secondary">取消</button>
+          <button type="submit" class="btn btn-primary">保存修改</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="/static/app.js?v=2.3"></script>
 </body>
 </html>

@@ -331,7 +331,7 @@ function renderAll() {
   document.getElementById("admin-panel-body").classList.toggle("hidden", !isAdmin);
   if (isAdmin) {
     document.getElementById("admin-res-status-list").innerHTML = snap.resources.map((r) =>
-      `<div class="mini-card" style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><span><strong>${r.name}</strong> (${r.status})</span><div style="display:flex;gap:6px;"><button class="btn btn-secondary btn-sm" data-adm-st="ONLINE" data-rid="${r.id}" type="button">上线</button><button class="btn btn-warn btn-sm" data-adm-st="MAINTENANCE" data-rid="${r.id}" type="button">维护</button></div></div>`
+      `<div class="mini-card" style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><span><strong>${r.name}</strong> (${r.status})</span><div style="display:flex;gap:6px;"><button class="btn btn-ghost btn-sm" data-adm-edit="${r.id}" type="button">编辑</button><button class="btn btn-secondary btn-sm" data-adm-st="ONLINE" data-rid="${r.id}" type="button">上线</button><button class="btn btn-warn btn-sm" data-adm-st="MAINTENANCE" data-rid="${r.id}" type="button">维护</button></div></div>`
     ).join("");
     if (snap.quota) {
       document.getElementById("aq-conc").value = snap.quota.max_concurrent_per_user;
@@ -600,11 +600,47 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   document.getElementById("admin-res-status-list").addEventListener("click", async (e) => {
+    const editBtn = e.target.closest("button[data-adm-edit]");
+    if (editBtn && state.snapshot) {
+      const r = state.snapshot.resources.find((x) => x.id === editBtn.dataset.admEdit);
+      if (!r) return;
+      document.getElementById("er-id").value = r.id;
+      document.getElementById("er-id-badge").textContent = r.id;
+      document.getElementById("er-name").value = r.name;
+      document.getElementById("er-cat").value = r.category;
+      document.getElementById("er-mem").value = r.memory_gb || 0;
+      document.getElementById("er-host").value = r.node_host;
+      document.getElementById("er-spec").value = r.spec;
+      document.getElementById("edit-res-backdrop").classList.remove("hidden");
+      return;
+    }
     const btn = e.target.closest("button[data-adm-st]");
     if (!btn) return;
     try {
       await apiFetch(`/api/resources/${btn.dataset.rid}/status`, { method: "PATCH", body: JSON.stringify({ status: btn.dataset.admSt }) });
       showBanner(`已切换资源 ${btn.dataset.rid} 状态为 ${btn.dataset.admSt}`, "info");
+    } catch (_) {}
+  });
+
+  document.getElementById("btn-er-cancel").addEventListener("click", () => {
+    document.getElementById("edit-res-backdrop").classList.add("hidden");
+  });
+  document.getElementById("edit-res-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const rid = document.getElementById("er-id").value;
+    try {
+      await apiFetch(`/api/resources/${rid}`, {
+        method: "PUT",
+        body: JSON.stringify({
+          name: document.getElementById("er-name").value.trim(),
+          category: document.getElementById("er-cat").value,
+          memory_gb: parseInt(document.getElementById("er-mem").value, 10) || 0,
+          node_host: document.getElementById("er-host").value.trim(),
+          spec: document.getElementById("er-spec").value.trim(),
+        }),
+      });
+      document.getElementById("edit-res-backdrop").classList.add("hidden");
+      showBanner(`已更新资源 ${rid} 资料并广播同步`, "success");
     } catch (_) {}
   });
 

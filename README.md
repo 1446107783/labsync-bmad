@@ -24,7 +24,7 @@ uvicorn src.backend.main:app --host 0.0.0.0 --port 8000 --reload
 > - 管理员：`admin` / `admin123`（张教授）
 > - 学生：`alice` / `123456`（陈思远）、`bob` / `123456`（李明）、`carol` / `123456`（王雨桐）、`dave` / `123456`（赵子轩）
 
-### 运行全量自动化测试（21 项用例，含 20 路并发抢占与 WS 丢包自愈断言）
+### 运行全量自动化测试（23 项用例，含 20 路并发抢占与 WS 丢包自愈断言）
 ```bash
 # 方式一：使用 Python 标准库 unittest（零额外测试依赖）
 python3 -m unittest discover -s tests -v
@@ -34,6 +34,9 @@ pytest -v
 ```
 
 ---
+
+## 1.5 课程演示录屏（≥ 7 分钟完整实机演示）
+- 演示视频文件：`labsync-demo-video.mp4`（7 分 48 秒高清字幕版，覆盖独立登录注册、双窗实时增量同步、409 冲突拦截与审计、丢包自愈、7 天时间轴、CAS 编辑转让、候补递补、紧急插队、管理台治理、浅/深双主题与手机端适配、`ADR-002`/`DL-13` 关键取舍复盘、实验 A 对比及 23/23 自动化测试实跑；如仓库体积受限可上传至网盘/B 站并在此替换为可访问链接：`[演示录屏链接]`）。
 
 ## 2. 仓库交付物索引（10 项必交物 + 1 项 bmb 加分）
 
@@ -50,7 +53,7 @@ pytest -v
 | `_bmad-output/planning-artifacts/epics.md` | 阶段 3 | 4 个 Epic / 14 个 Story，每条 AC 可直接映射为测试断言 |
 | `_bmad-output/planning-artifacts/project-context.md` | 阶段 3 | 锁定技术栈版本与 10 条硬性实现规约（`RULE-01` ~ `RULE-10`） |
 | `_bmad-output/implementation-artifacts/sprint-status.yaml` | 阶段 3-4 | 双冲刺 14 个故事状态流转、返工与评审轮次记录 |
-| `src/` & `tests/` | 阶段 4 | 可运行前后端完整工程（独立登录注册、6 视图双主题、移动端适配）与 21 项自动化测试 |
+| `src/` & `tests/` | 阶段 4 | 可运行前后端完整工程（独立登录注册、6 视图双主题、移动端适配）与 23 项自动化测试 |
 
 ---
 

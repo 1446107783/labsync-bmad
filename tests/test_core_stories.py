@@ -440,5 +440,52 @@ class TestCoreStories(unittest.TestCase):
         self.assertEqual(r4.json()["detail"]["error_code"], "QUOTA_EXCEEDED")
 
 
+
+    def test_story_1_2_edit_existing_resource_profile(self) -> None:
+        """FR-02: admin can edit existing resource name/spec/host/memory_gb and broadcast global_seq."""
+        seq_before = self.client.get("/api/state/snapshot").json()["global_seq"]
+        r = self.client.put(
+            "/api/resources/gpu-4090-1",
+            headers=self._headers(self.admin_token),
+            json={"name": "RTX 4090 #1 (Upgraded)", "node_host": "node-gpu-02-rackB", "spec": "NVIDIA RTX 4090 24GB · WaterCooled", "memory_gb": 24},
+        )
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()["resource"]["name"], "RTX 4090 #1 (Upgraded)")
+        self.assertEqual(r.json()["seq"], seq_before + 1)
+
+        # Student cannot edit -> 403
+        r_forbid = self.client.put(
+            "/api/resources/gpu-4090-1",
+            headers=self._headers(self.alice_token),
+            json={"name": "Illegal Edit"},
+        )
+        self.assertEqual(r_forbid.status_code, 403)
+
+    def test_story_2_4_completed_reservation_triggers_waitlist_promotion(self) -> None:
+        """FR-06/07: when an ACTIVE reservation reaches end_time and completes, eligible waitlist entry is auto-promoted."""
+        s_old, e_old = iso_offset(-3), iso_offset(-1)
+        r = self.client.post(
+            "/api/reservations",
+            headers=self._headers(self.alice_token),
+            json={"resource_id": "inst-osc-01", "title": "Finishing Run", "start_time": s_old, "end_time": e_old},
+        )
+        self.assertEqual(r.status_code, 201)
+        rid = r.json()["reservation"]["id"]
+        self.client.post(f"/api/reservations/{rid}/checkin", headers=self._headers(self.alice_token), json={"expected_version": 1})
+
+        # Bob is waiting on an overlapping slot that is freed once Alice's run completes
+        w = self.client.post(
+            "/api/waitlist",
+            headers=self._headers(self.bob_token),
+            json={"resource_id": "inst-osc-01", "title": "After Completion", "start_time": iso_offset(-2), "end_time": iso_offset(1), "priority": 2},
+        )
+        self.assertEqual(w.status_code, 201)
+
+        events = reclaim_expired_reservations(self.app.state.db)
+        ev_types = [ev["event_type"] for ev in events]
+        self.assertIn("RESERVATION_COMPLETED", ev_types)
+        self.assertIn("WAITLIST_PROMOTED", ev_types)
+
+
 if __name__ == "__main__":
     unittest.main()

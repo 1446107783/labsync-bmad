@@ -32,6 +32,14 @@ class ResourceCreateRequest(BaseModel):
     memory_gb: int = Field(0, ge=0)
 
 
+class ResourceUpdateRequest(BaseModel):
+    name: Optional[str] = Field(None, min_length=2, max_length=120)
+    category: Optional[str] = Field(None, description="GPU or EQUIPMENT")
+    node_host: Optional[str] = Field(None, min_length=1, max_length=80)
+    spec: Optional[str] = Field(None, min_length=1, max_length=200)
+    memory_gb: Optional[int] = Field(None, ge=0)
+
+
 class ResourceStatusUpdateRequest(BaseModel):
     status: str = Field(..., description="ONLINE | MAINTENANCE | OFFLINE")
 

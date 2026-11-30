@@ -26,6 +26,7 @@ from .schemas import (
     ReservationUpdateRequest,
     ResourceCreateRequest,
     ResourceStatusUpdateRequest,
+    ResourceUpdateRequest,
     VersionOnlyRequest,
     WaitlistCreateRequest,
     model_to_dict,
@@ -49,6 +50,7 @@ from .services import (
     renew_reservation,
     update_quota_rules,
     update_reservation_cas,
+    update_resource,
     update_resource_status,
 )
 from .sync import SyncBroadcaster
@@ -169,6 +171,14 @@ def create_app(db_path: Optional[str] = None, enable_background_reclaimer: bool 
         req: ResourceCreateRequest, user: Dict[str, Any] = Depends(admin_user)
     ) -> Dict[str, Any]:
         result, events = create_resource(db, user, model_to_dict(req))
+        await broadcaster.broadcast_many(events)
+        return result
+
+    @app.put("/api/resources/{resource_id}")
+    async def api_update_resource(
+        resource_id: str, req: ResourceUpdateRequest, user: Dict[str, Any] = Depends(admin_user)
+    ) -> Dict[str, Any]:
+        result, events = update_resource(db, user, resource_id, model_to_dict(req))
         await broadcaster.broadcast_many(events)
         return result
 
