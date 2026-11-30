@@ -1,6 +1,21 @@
+# Python
 __pycache__/
 *.pyc
+*.pyo
+.pytest_cache/
+.venv/
+venv/
+
+# 本地数据库（运行时自动创建并载入演示数据）
 *.db
 *.db-wal
 *.db-shm
-.pytest_cache/
+
+# 工具与编辑器缓存
+.slidep/
+.workbuddy-ai/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+*.log
