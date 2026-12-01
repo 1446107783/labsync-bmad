@@ -36,7 +36,7 @@ pytest -v
 ---
 
 ## 1.5 课程演示录屏（≥ 7 分钟完整实机演示）
-- 演示视频文件：`labsync-demo-video.mp4`（7 分 48 秒高清字幕版，覆盖独立登录注册、双窗实时增量同步、409 冲突拦截与审计、丢包自愈、7 天时间轴、CAS 编辑转让、候补递补、紧急插队、管理台治理、浅/深双主题与手机端适配、`ADR-002`/`DL-13` 关键取舍复盘、实验 A 对比及 23/23 自动化测试实跑；如仓库体积受限可上传至网盘/B 站并在此替换为可访问链接：`[演示录屏链接]`）。
+- 演示视频文件：`labsync-demo-video.mp4`（9 分 13 秒高清有声字幕版，基于 v3.0 界面实机录制，覆盖架构取舍与人类否决、独立登录注册、浅/深双主题、双窗实时增量同步、409 弹窗收起与审计实时刷新、7 天时间轴、CAS 编辑转让、P3/P1 候补递补、紧急插队审批、闲置算力板、模拟丢包自愈、`pytest -v` 23/23 实跑、实验 A 量化 ROI 复盘及 `bmb` 加分门禁；如仓库体积受限可上传至网盘/B 站并在此替换为可访问链接：`[演示录屏链接]`）。
 
 ## 2. 仓库交付物索引（10 项必交物 + 1 项 bmb 加分）
 
@@ -57,14 +57,12 @@ pytest -v
 
 ---
 
-## 3. 组员分工（提交前请替换为真实姓名与学号）
+## 3. 组员分工
 
-| 角色分工 | 姓名 / 学号 | 负责模块与交付产物 |
+| 姓名 / 学号 | 角色 | 负责模块与交付产物 |
 | :--- | :--- | :--- |
-| 产品与规划负责人 | `[成员 A / 学号]` | `product-brief.md`、`PRD.md`、`DESIGN.md`、`epics.md` |
-| 架构与并发引擎负责人 | `[成员 B / 学号]` | `architecture.md`、`project-context.md`、`db.py`、`services.py`、bmb 工作流 |
-| 实时同步与前端负责人 | `[成员 C / 学号]` | `sync.py`、`main.py`、`src/frontend/*`、WebSocket 缺口自愈与局域网启动器 |
-| 测试、实验 A 与复盘负责人 | `[成员 D / 学号]` | `tests/*`、`sprint-status.yaml`、`decision-log.md`、`retrospective.md` |
+| 黄宇豪 / 2601027166 | 组长（主要负责人） | 需求与规划：`product-brief.md`、`PRD.md`、`DESIGN.md`、`epics.md`；架构与并发引擎：`architecture.md`、`project-context.md`、`db.py`、`services.py`、`_bmad/custom/workflows/concurrency-audit/`；统筹 `decision-log.md`、双冲刺排期与最终集成演示 |
+| 陈乐言 / 2601020057 | 第二负责人 | 实时同步与前端：`sync.py`、`main.py`、`src/frontend/*`、WebSocket 缺口自愈、`lan_launcher.py`；测试与实验：`tests/*`、`sprint-status.yaml`、实验 A 证据归档、`retrospective.md` |
 
 ---
 
