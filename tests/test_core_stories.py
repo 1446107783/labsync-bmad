@@ -199,6 +199,50 @@ class TestCoreStories(unittest.TestCase):
         aud_all_conflicts = self.client.get("/api/audit-logs?resource_id=gpu-a100-1&action=RESERVATION_CONFLICT").json()["logs"]
         self.assertTrue(any(a["detail"].get("reason") == "RENEW_CONFLICT" for a in aud_all_conflicts))
 
+        # 4. Stale checkin -> 409 VERSION_CONFLICT + persisted audit
+        chk_bad = self.client.post(
+            f"/api/reservations/{res_id}/checkin",
+            headers=self._headers(self.alice_token),
+            json={"expected_version": 1},
+        )
+        self.assertEqual(chk_bad.status_code, 409)
+        self.assertEqual(chk_bad.json()["detail"]["error_code"], "VERSION_CONFLICT")
+        aud_ver2 = self.client.get("/api/audit-logs?resource_id=gpu-a100-1&action=RESERVATION_VERSION_CONFLICT").json()["logs"]
+        self.assertEqual(len(aud_ver2), 2)
+
+        # 5. Renew after release -> 409 INVALID_STATE + persisted audit
+        rel_ok = self.client.post(
+            f"/api/reservations/{res_id}/release",
+            headers=self._headers(self.alice_token),
+            json={"expected_version": 2},
+        )
+        self.assertEqual(rel_ok.status_code, 200)
+        ren_state = self.client.post(
+            f"/api/reservations/{res_id}/renew",
+            headers=self._headers(self.alice_token),
+            json={"expected_version": 3, "extend_hours": 2},
+        )
+        self.assertEqual(ren_state.status_code, 409)
+        self.assertEqual(ren_state.json()["detail"]["error_code"], "INVALID_STATE")
+        aud_rej = self.client.get("/api/audit-logs?resource_id=gpu-a100-1&action=RESERVATION_REJECTED").json()["logs"]
+        self.assertTrue(any(a["detail"].get("reason") == "INVALID_STATE" for a in aud_rej))
+
+        # 6. Duplicate emergency approve -> 409 ALREADY_REVIEWED + persisted audit
+        em = self.client.post(
+            "/api/emergency-requests",
+            headers=self._headers(self.bob_token),
+            json={"resource_id": "gpu-a100-1", "title": "EmAudit", "reason": "DDL", "start_time": iso_offset(46), "end_time": iso_offset(48)},
+        ).json()["emergency_request"]
+        self.assertEqual(
+            self.client.post(f"/api/emergency-requests/{em['id']}/approve", headers=self._headers(self.admin_token)).status_code,
+            200,
+        )
+        em_dup = self.client.post(f"/api/emergency-requests/{em['id']}/approve", headers=self._headers(self.admin_token))
+        self.assertEqual(em_dup.status_code, 409)
+        self.assertEqual(em_dup.json()["detail"]["error_code"], "ALREADY_REVIEWED")
+        aud_em = self.client.get("/api/audit-logs?resource_id=gpu-a100-1&action=EMERGENCY_REVIEW_CONFLICT").json()["logs"]
+        self.assertEqual(len(aud_em), 1)
+
     def test_story_2_3_waitlist_priority_auto_promotion(self) -> None:
         s, e = iso_offset(50), iso_offset(53)
         r1 = self.client.post(
