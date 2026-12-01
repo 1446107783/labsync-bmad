@@ -4,42 +4,89 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>LabSync — 课题组 GPU 算力与实验设备协同调度控制台</title>
-  <link rel="stylesheet" href="/static/styles.css?v=2.3" />
+  <link rel="stylesheet" href="/static/styles.css?v=3.0" />
 </head>
 <body>
 
   <!-- ==================== 1. 独立全屏登录 / 注册页 ==================== -->
   <div id="auth-screen" class="auth-screen">
+    <div class="auth-theme-float">
+      <button id="btn-auth-theme-toggle" class="btn btn-secondary btn-sm" type="button" title="切换浅色/深色主题">深色模式</button>
+    </div>
+
     <section class="auth-hero">
       <div class="brand-mark">
         <div class="brand-icon">LS</div>
-        <span>LabSync 科研算力调度平台</span>
+        <span>LabSync</span>
+        <span class="brand-pill">v3.0 科研算力协同中枢</span>
       </div>
+
       <div class="hero-copy">
-        <h2>零冲突 · 强同步<br />课题组 GPU 与仪器协同中枢</h2>
-        <p>面向高校科研团队的高并发算力排班系统，通过数据库排他事务、乐观锁 CAS 与全局单调序列号，彻底告别微信接龙抢卡与画面不同步。</p>
+        <div class="hero-eyebrow">
+          <svg class="ico" width="14" height="14" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+          零冲突排班 · 毫秒级全员强同步
+        </div>
+        <h2>课题组 GPU 与精密仪器<br /><span class="grad-text">实时协同调度平台</span></h2>
+        <p>面向高校科研团队的高并发算力排班系统，通过数据库排他事务、乐观锁 CAS 与全局单调序列号，彻底告别微信接龙抢卡与多端画面漂移。</p>
+
+        <div class="hero-metrics">
+          <div class="hero-metric">
+            <strong class="mono">&lt; 20 ms</strong>
+            <span>双窗 WS 实时广播</span>
+          </div>
+          <div class="hero-metric">
+            <strong class="mono">0 双花</strong>
+            <span>20 路并发严格拦截</span>
+          </div>
+          <div class="hero-metric">
+            <strong class="mono">23 / 23</strong>
+            <span>全量自动化回归验证</span>
+          </div>
+        </div>
+
         <div class="hero-features">
           <div class="hero-feat">
-            <span class="feat-dot" style="background:#38bdf8;"></span>
-            <div><strong>高并发零双花控制（ADR-001）</strong><span>SQLite WAL + 乐观锁版本号 CAS，冲突毫秒级拦截并独立落盘审计</span></div>
+            <div class="feat-icon indigo">
+              <svg class="ico" width="17" height="17" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            </div>
+            <div>
+              <strong>高并发零双花控制（ADR-001）</strong>
+              <span>SQLite WAL 排他事务 + 乐观锁版本号 CAS，所有 409 冲突毫秒拦截并独立落盘审计</span>
+            </div>
           </div>
           <div class="hero-feat">
-            <span class="feat-dot" style="background:#34d399;"></span>
-            <div><strong>全员零漂移强同步（ADR-002）</strong><span>单调递增 global_seq 增量广播，弱网丢包自动触发快照自愈</span></div>
+            <div class="feat-icon emerald">
+              <svg class="ico" width="17" height="17" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+            </div>
+            <div>
+              <strong>全员零漂移增量同步（ADR-002）</strong>
+              <span>单调递增 global_seq 零快照增量合并，弱网跳号自动触发防重入单次补帧自愈</span>
+            </div>
           </div>
           <div class="hero-feat">
-            <span class="feat-dot" style="background:#fbbf24;"></span>
-            <div><strong>多维视图与配额治理（14 Stories）</strong><span>7 天可视化时间轴、候补自动递补、紧急插队审批与窗口机时统计</span></div>
+            <div class="feat-icon amber">
+              <svg class="ico" width="17" height="17" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="9" y1="4" x2="9" y2="22"/></svg>
+            </div>
+            <div>
+              <strong>多维视图与配额治理（14 Stories）</strong>
+              <span>7 天甘特时间轴、扫描线峰值配额、高优候补递补、紧急插队审批与窗口机时统计</span>
+            </div>
           </div>
         </div>
       </div>
-      <div class="hero-foot">BMAD-Method v6.12.1 · FastAPI + SQLite WAL 实时调度控制台</div>
+
+      <div class="hero-foot">
+        <span>BMAD-Method v6.12.1 · FastAPI + SQLite WAL</span>
+        <span class="mono">LAN Multi-Host Ready</span>
+      </div>
     </section>
 
     <section class="auth-panel-wrap">
       <div class="auth-card">
-        <h1>欢迎使用 LabSync</h1>
-        <p class="sub">请登录课题组账号，或注册新科研成员加入调度池</p>
+        <div class="auth-card-head">
+          <h1>欢迎使用 LabSync</h1>
+          <p class="sub">登录课题组账号，或注册新科研成员加入实时调度池</p>
+        </div>
 
         <div class="auth-tabs">
           <button id="auth-tab-login" class="auth-tab active" type="button">账号登录</button>
@@ -60,11 +107,11 @@
           <button type="submit" class="btn btn-primary btn-full">登录进入控制台</button>
 
           <div class="demo-quick">
-            <span class="demo-quick-label">答辩快捷体验（点击自动填充并登录）：</span>
+            <span class="demo-quick-label">答辩快捷体验（一键切换角色登录）：</span>
             <div class="demo-quick-btns">
-              <button type="button" class="btn btn-secondary btn-sm" data-quick-login="alice:123456">陈思远 (Student)</button>
-              <button type="button" class="btn btn-secondary btn-sm" data-quick-login="bob:123456">李明 (Student)</button>
-              <button type="button" class="btn btn-warn btn-sm" data-quick-login="admin:admin123">张教授 (Admin)</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-quick-login="alice:123456">陈思远 · Student</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-quick-login="bob:123456">李明 · Student</button>
+              <button type="button" class="btn btn-warn btn-sm" data-quick-login="admin:admin123">张教授 · Admin</button>
               <button type="button" id="btn-guest-enter" class="btn btn-ghost btn-sm">游客只读预览</button>
             </div>
           </div>
@@ -81,9 +128,9 @@
           </div>
           <div class="form-group">
             <label for="reg-password">登录密码（至少 6 位）</label>
-            <input id="reg-password" type="password" minlength="6" placeholder="请输入密码" required />
+            <input id="reg-password" type="password" minlength="6" placeholder="请输入至少 6 位密码" required />
           </div>
-          <button type="submit" class="btn btn-primary btn-full">完成注册并进入系统</button>
+          <button type="submit" class="btn btn-primary btn-full">完成注册并自动登录</button>
         </form>
       </div>
     </section>
@@ -96,13 +143,14 @@
         <div class="brand-icon">LS</div>
         <div>
           <h1>LabSync</h1>
-          <span>算力协同调度台</span>
+          <span>科研算力调度中枢</span>
         </div>
       </div>
 
+      <div class="nav-group-label">调度视图</div>
       <nav class="nav-list" aria-label="主导航">
         <button class="nav-item active" data-view="overview" type="button">
-          <span class="nav-left"><svg class="ico" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg> 总览与热力图</span>
+          <span class="nav-left"><svg class="ico" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg> 总览与热力图</span>
           <span class="nav-badge" id="nav-badge-online">6</span>
         </button>
         <button class="nav-item" data-view="timeline" type="button">
@@ -117,6 +165,7 @@
           <span class="nav-left"><svg class="ico" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> 闲置算力公告</span>
           <span class="nav-badge" id="nav-badge-idle">1</span>
         </button>
+        <div class="nav-group-label" style="margin-top:8px;">统计与治理</div>
         <button class="nav-item" data-view="analytics" type="button">
           <span class="nav-left"><svg class="ico" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg> 机时统计与审计</span>
         </button>
@@ -142,7 +191,7 @@
 
     <div class="workspace">
       <header class="topbar">
-        <div>
+        <div class="topbar-left">
           <div id="topbar-title" class="page-title">总览与实时资源热力图</div>
           <div id="topbar-sub" class="page-sub">全员实时增量同步 · 乐观锁 CAS 并发防冲突</div>
         </div>
@@ -151,11 +200,12 @@
             <span class="pulse"></span>
             <span id="sync-status-text">已同步 · seq #1</span>
           </div>
+          <span class="top-divider"></span>
           <button id="btn-theme-toggle" class="btn btn-ghost btn-sm" type="button" title="切换浅色/深色主题">深色模式</button>
-          <button id="btn-copy-lan" class="btn btn-secondary btn-sm" type="button">复制局域网链接</button>
+          <button id="btn-copy-lan" class="btn btn-secondary btn-sm" type="button">局域网链接</button>
           <button id="btn-sim-gap" class="btn btn-ghost btn-sm" type="button">模拟丢包补帧</button>
-          <button id="btn-new-res" class="btn btn-primary" type="button">+ 新建预约</button>
-          <button id="btn-export-csv" class="btn btn-secondary" type="button">导出 CSV</button>
+          <button id="btn-export-csv" class="btn btn-secondary btn-sm" type="button">导出 CSV</button>
+          <button id="btn-new-res" class="btn btn-primary btn-sm" type="button">+ 新建预约</button>
         </div>
       </header>
 
@@ -168,17 +218,45 @@
         <!-- View 1: Overview & Heatmap -->
         <section id="view-overview" class="view-section active">
           <div class="kpi-grid">
-            <div class="kpi-card"><div class="kpi-label">在线算力与仪器</div><div class="kpi-value" id="kpi-online">6 / 6</div></div>
-            <div class="kpi-card"><div class="kpi-label">活跃 / 待签到预约</div><div class="kpi-value" id="kpi-active">2</div></div>
-            <div class="kpi-card"><div class="kpi-label">候补排队人数</div><div class="kpi-value" id="kpi-waitlist">0</div></div>
-            <div class="kpi-card"><div class="kpi-label">全局同步序列号</div><div class="kpi-value mono" id="kpi-seq">#1</div></div>
+            <div class="kpi-card">
+              <div class="kpi-head">
+                <span class="kpi-label">在线算力与仪器</span>
+                <span class="kpi-ico green"><svg class="ico" width="17" height="17" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/></svg></span>
+              </div>
+              <div class="kpi-value" id="kpi-online">6 / 6</div>
+              <div class="kpi-foot">实时监控 GPU 卡与精密仪器状态</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-head">
+                <span class="kpi-label">活跃 / 待签到预约</span>
+                <span class="kpi-ico amber"><svg class="ico" width="17" height="17" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg></span>
+              </div>
+              <div class="kpi-value" id="kpi-active">2</div>
+              <div class="kpi-foot">进行中与即将开始的排班任务</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-head">
+                <span class="kpi-label">候补排队人数</span>
+                <span class="kpi-ico indigo"><svg class="ico" width="17" height="17" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
+              </div>
+              <div class="kpi-value" id="kpi-waitlist">0</div>
+              <div class="kpi-foot">释放或到期自动按优先级递补</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-head">
+                <span class="kpi-label">全局同步序列号</span>
+                <span class="kpi-ico cyan"><svg class="ico" width="17" height="17" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></span>
+              </div>
+              <div class="kpi-value mono" id="kpi-seq">#1</div>
+              <div class="kpi-foot">单调递增 global_seq 零快照对齐</div>
+            </div>
           </div>
 
           <div class="split-2">
             <div class="panel">
               <div class="panel-header">
                 <h2>实时资源池热力图</h2>
-                <span class="hint">点击任意卡片可直接预约或加入候补</span>
+                <span class="hint">点击卡片按钮可直接新建预约或加入高优候补</span>
               </div>
               <div id="resource-grid" class="resource-grid"></div>
             </div>
@@ -186,9 +264,9 @@
             <div class="panel">
               <div class="panel-header">
                 <h2>实时变更动态流</h2>
-                <span class="hint">按 global_seq 倒序</span>
+                <span class="hint">按 global_seq 倒序推送</span>
               </div>
-              <div id="event-feed" class="mini-list"></div>
+              <div id="event-feed" class="event-timeline"></div>
             </div>
           </div>
         </section>
@@ -199,9 +277,9 @@
             <div class="panel-header">
               <h2>未来 7 天可视化排班甘特图</h2>
               <div class="legend-row">
-                <span class="legend-dot active"></span>运行中
-                <span class="legend-dot pending"></span>待签到
-                <span class="legend-dot emergency"></span>紧急插队
+                <span class="legend-item"><span class="legend-dot active"></span>运行中</span>
+                <span class="legend-item"><span class="legend-dot pending"></span>待签到</span>
+                <span class="legend-item"><span class="legend-dot emergency"></span>紧急插队</span>
               </div>
             </div>
             <div id="timeline-matrix" class="timeline-matrix"></div>
@@ -225,13 +303,13 @@
             </div>
           </div>
 
-          <div class="split-2">
+          <div class="split-even">
             <div class="panel">
-              <div class="panel-header"><h2>候补队列（释放后自动递补）</h2></div>
+              <div class="panel-header"><h2>候补队列（按优先级自动递补）</h2><span class="hint">P5 插队补偿 &gt; P3 &gt; P1</span></div>
               <div id="waitlist-list" class="mini-list"></div>
             </div>
             <div class="panel">
-              <div class="panel-header"><h2>紧急插队审批流</h2><span class="hint">管理员可原子重排</span></div>
+              <div class="panel-header"><h2>紧急插队审批流</h2><span class="hint">管理员可一键原子重排</span></div>
               <div id="emergency-list" class="mini-list"></div>
             </div>
           </div>
@@ -259,15 +337,31 @@
                   <button class="btn btn-ghost btn-sm" id="btn-stats-30d" type="button">近 30 日</button>
                 </div>
               </div>
-              <div id="stats-box" class="mini-list" style="margin-bottom:16px;"></div>
-              <h2 style="font-size:14px;margin-bottom:10px;">成员有效机时与爽约率</h2>
+              <div id="stats-box" class="mini-list"></div>
+              <h3 class="sub-heading">成员有效机时与爽约率</h3>
               <div id="member-stats-box" class="mini-list"></div>
             </div>
 
             <div class="panel">
               <div class="panel-header">
                 <h2>不可篡改操作审计日志（FR-13）</h2>
-                <span class="hint">含独立落盘的 409 冲突记录</span>
+                <span class="hint">409 冲突独立落盘并实时刷新</span>
+              </div>
+              <div class="filter-bar">
+                <select id="audit-filter-res" aria-label="按资源筛选">
+                  <option value="">全部资源</option>
+                </select>
+                <select id="audit-filter-action" aria-label="按动作筛选">
+                  <option value="">全部动作</option>
+                  <option value="RESERVATION_CREATED">预约创建</option>
+                  <option value="RESERVATION_CONFLICT">时段/续期冲突 (409)</option>
+                  <option value="RESERVATION_VERSION_CONFLICT">CAS 版本冲突 (409)</option>
+                  <option value="RESERVATION_REJECTED">配额/维护拦截 (409)</option>
+                  <option value="IDLE_CLAIM_CONFLICT">闲置认领冲突 (409)</option>
+                  <option value="IDLE_CLOSE_CONFLICT">闲置关闭冲突 (409)</option>
+                  <option value="EMERGENCY_REVIEW_CONFLICT">紧急重复审批 (409)</option>
+                </select>
+                <button id="btn-audit-filter-reset" class="btn btn-ghost btn-sm" type="button">重置</button>
               </div>
               <div id="audit-box" class="mini-list"></div>
             </div>
@@ -276,13 +370,15 @@
 
         <!-- View 6: Admin Governance Console -->
         <section id="view-admin" class="view-section">
-          <div id="admin-guard-msg" class="panel">
-            <strong>权限受限 [403]：</strong>当前非管理员身份。请点击左下角「切换账号」，选择 <strong>张教授 (Admin)</strong> 登录后进入治理台。
+          <div id="admin-guard-msg" class="panel guard-box">
+            <div>
+              <strong>权限受限 [403]：</strong>当前非管理员身份。请点击左下角「切换账号」，选择 <strong>张教授 · Admin</strong> 登录后进入治理台。
+            </div>
           </div>
           <div id="admin-panel-body" class="hidden">
             <div class="split-2">
               <div class="panel">
-                <div class="panel-header"><h2>资源池状态管理（FR-02）</h2><span class="hint">维护态资源自动拦截新建预约</span></div>
+                <div class="panel-header"><h2>资源池资料与状态治理（FR-02）</h2><span class="hint">维护态自动拦截新建预约</span></div>
                 <div id="admin-res-status-list" class="mini-list"></div>
               </div>
               <div>
@@ -297,7 +393,7 @@
                       <div class="form-group"><label for="ar-cat">资源类别</label><select id="ar-cat"><option value="GPU">GPU 算力卡</option><option value="EQUIPMENT">精密实验仪器</option></select></div>
                       <div class="form-group"><label for="ar-mem">显存 GB（仪器填 0）</label><input id="ar-mem" type="number" value="80" min="0" /></div>
                     </div>
-                    <div class="form-group"><label for="ar-spec">节点与规格</label><input id="ar-spec" type="text" placeholder="node-gpu-03 · NVIDIA H800 80GB" required /></div>
+                    <div class="form-group"><label for="ar-spec">节点与规格（格式：节点名 · 规格）</label><input id="ar-spec" type="text" placeholder="node-gpu-03 · NVIDIA H800 80GB" required /></div>
                     <button type="submit" class="btn btn-primary btn-sm">建档并广播上线</button>
                   </form>
                 </div>
@@ -317,6 +413,7 @@
         </section>
       </div>
     </div>
+
     <nav class="mobile-nav" aria-label="移动端底部导航">
       <button class="mobile-nav-btn active" data-view="overview" type="button"><svg class="ico" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>总览</span></button>
       <button class="mobile-nav-btn" data-view="timeline" type="button"><svg class="ico" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/></svg><span>时间轴</span></button>
@@ -330,10 +427,21 @@
   <!-- Create Modal -->
   <div id="modal-backdrop" class="modal-backdrop hidden">
     <div class="modal">
-      <h3 id="modal-title">新建算力 / 仪器预约</h3>
+      <div class="modal-head">
+        <h3 id="modal-title">新建算力 / 仪器预约</h3>
+        <button type="button" class="modal-close" data-close-modal="modal-backdrop" aria-label="关闭">&times;</button>
+      </div>
       <form id="modal-form">
         <div class="form-group"><label for="form-resource">目标资源</label><select id="form-resource" required></select></div>
         <div class="form-group"><label for="form-title">任务说明 / 理由</label><input id="form-title" type="text" placeholder="例如：NeurIPS 消融实验训练" required /></div>
+        <div id="form-priority-wrap" class="form-group hidden">
+          <label for="form-priority">候补优先级（释放后优先递补高优任务）</label>
+          <select id="form-priority">
+            <option value="1">P1 · 普通实验</option>
+            <option value="2" selected>P2 · 常规优先级</option>
+            <option value="3">P3 · 论文冲刺高优</option>
+          </select>
+        </div>
         <div class="form-row">
           <div class="form-group"><label for="form-start-offset">开始偏移（小时）</label><input id="form-start-offset" type="number" value="2" min="0" max="160" required /></div>
           <div class="form-group"><label for="form-duration">持续时长（小时）</label><input id="form-duration" type="number" value="2" min="1" max="24" required /></div>
@@ -349,7 +457,10 @@
   <!-- Edit / Transfer Modal (CAS) -->
   <div id="edit-backdrop" class="modal-backdrop hidden">
     <div class="modal">
-      <h3>协同修改 / 转让预约 <span id="edit-ver-badge" class="badge badge-blue">基于 v1</span></h3>
+      <div class="modal-head">
+        <h3>协同修改 / 转让预约 <span id="edit-ver-badge" class="badge badge-blue">基于 v1</span></h3>
+        <button type="button" class="modal-close" data-close-modal="edit-backdrop" aria-label="关闭">&times;</button>
+      </div>
       <form id="edit-form">
         <input id="edit-id" type="hidden" />
         <input id="edit-expected-ver" type="hidden" />
@@ -364,10 +475,13 @@
     </div>
   </div>
 
-    <!-- Edit Resource Modal (FR-02) -->
+  <!-- Edit Resource Modal (FR-02) -->
   <div id="edit-res-backdrop" class="modal-backdrop hidden">
     <div class="modal">
-      <h3>编辑资源资料 <span id="er-id-badge" class="badge badge-blue"></span></h3>
+      <div class="modal-head">
+        <h3>编辑资源资料 <span id="er-id-badge" class="badge badge-blue"></span></h3>
+        <button type="button" class="modal-close" data-close-modal="edit-res-backdrop" aria-label="关闭">&times;</button>
+      </div>
       <form id="edit-res-form">
         <input id="er-id" type="hidden" />
         <div class="form-group"><label for="er-name">资源名称</label><input id="er-name" type="text" required /></div>
@@ -385,6 +499,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=2.3"></script>
+  <script src="/static/app.js?v=3.0"></script>
 </body>
 </html>

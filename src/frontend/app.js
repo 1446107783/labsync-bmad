@@ -1,5 +1,6 @@
 /**
- * LabSync Production Frontend (Dedicated Auth View + Left Sidebar Multi-View + Zero-Snapshot WS SyncEngine)
+ * LabSync Production Frontend v3.0
+ * (Dedicated Auth View + Left Sidebar Multi-View + Zero-Snapshot WS SyncEngine + Dual Theme)
  */
 
 const VIEW_META = {
@@ -9,6 +10,16 @@ const VIEW_META = {
   idle: ["闲置算力公告板（Story 4.3）", "发布临时碎算力、一键并发认领与发布者/管理员关闭"],
   analytics: ["机时利用率统计与不可篡改审计", "按统计窗口交集核算有效机时，完整追溯 409 冲突拦截记录"],
   admin: ["课题组管理员治理台", "资源建档、维护态切换与课题组并行配额规则配置"],
+};
+
+const STATUS_BADGE = {
+  ACTIVE: { cls: "badge-green", label: "运行中 ACTIVE" },
+  PENDING: { cls: "badge-amber", label: "待签到 PENDING" },
+  COMPLETED: { cls: "badge-blue", label: "已完成 COMPLETED" },
+  RELEASED: { cls: "badge-slate", label: "已释放 RELEASED" },
+  CANCELLED: { cls: "badge-slate", label: "已取消 CANCELLED" },
+  EXPIRED: { cls: "badge-red", label: "超时回收 EXPIRED" },
+  PREEMPTED: { cls: "badge-red", label: "已被插队 PREEMPTED" },
 };
 
 const state = {
@@ -27,6 +38,32 @@ const state = {
 
 function genUUID() {
   return "idem-" + Date.now() + "-" + Math.random().toString(16).slice(2, 10);
+}
+
+function escapeHtml(str) {
+  return String(str == null ? "" : str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function applyTheme(theme) {
+  const isDark = theme === "dark";
+  document.documentElement.setAttribute("data-theme", isDark ? "dark" : "light");
+  try {
+    localStorage.setItem("labsync_theme", isDark ? "dark" : "light");
+  } catch (_) {}
+  const label = isDark ? "浅色模式" : "深色模式";
+  const t1 = document.getElementById("btn-theme-toggle");
+  const t2 = document.getElementById("btn-auth-theme-toggle");
+  if (t1) t1.textContent = label;
+  if (t2) t2.textContent = label;
+}
+
+function toggleTheme() {
+  const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+  applyTheme(isDark ? "light" : "dark");
 }
 
 function showAuthScreen(tab = "login") {
@@ -111,6 +148,7 @@ async function enterApp(authData) {
   state.user = authData || null;
   document.getElementById("auth-screen").classList.add("hidden");
   document.getElementById("app-shell").classList.remove("hidden");
+  window.scrollTo(0, 0);
   if (!state.ws || state.ws.readyState > 1) {
     connectWebSocket();
   } else {
@@ -233,7 +271,16 @@ function switchView(view) {
   const meta = VIEW_META[view] || ["LabSync", ""];
   document.getElementById("topbar-title").textContent = meta[0];
   document.getElementById("topbar-sub").textContent = meta[1];
+  window.scrollTo(0, 0);
   if (view === "analytics") loadStatsAndAudit();
+}
+
+function eventAccentClass(type) {
+  if (!type) return "";
+  if (type.includes("PREEMPT") || type.includes("EXPIRED")) return "ev-danger";
+  if (type.includes("EMERGENCY") || type.includes("STATUS")) return "ev-warn";
+  if (type.includes("PROMOTED") || type.includes("CHECKED_IN") || type.includes("CREATED")) return "ev-success";
+  return "";
 }
 
 function renderAll() {
@@ -257,7 +304,7 @@ function renderAll() {
   if (state.user) {
     document.getElementById("side-avatar").textContent = state.user.display_name.slice(0, 1);
     document.getElementById("side-user-name").textContent = state.user.display_name;
-    document.getElementById("side-user-role").textContent = state.user.role === "admin" ? "Admin 管理员" : "Student 成员";
+    document.getElementById("side-user-role").textContent = state.user.role === "admin" ? "Admin 管理员" : "Student 科研成员";
   } else {
     document.getElementById("side-avatar").textContent = "游";
     document.getElementById("side-user-name").textContent = "游客只读模式";
@@ -267,72 +314,163 @@ function renderAll() {
   document.getElementById("resource-grid").innerHTML = snap.resources.map((r) => {
     const active = activeResv.find((x) => x.resource_id === r.id);
     const cls = r.status !== "ONLINE" ? "maint" : active ? "busy" : "idle";
-    const badge = r.status !== "ONLINE" ? `<span class="badge badge-red">${r.status}</span>` : active ? `<span class="badge badge-amber">${active.status}</span>` : `<span class="badge badge-green">空闲</span>`;
-    const holder = active ? `占用者：${active.user_name} · ${active.title}` : "当前空闲，可直接预约";
-    return `<div class="res-card ${cls}"><div class="res-top"><span class="res-name">${r.name}</span>${badge}</div><div class="res-meta">${r.node_host} · ${r.spec}</div><div class="res-meta">${holder}</div><div class="res-actions"><button class="btn btn-primary btn-sm" data-action="book" data-rid="${r.id}" type="button">预约</button><button class="btn btn-secondary btn-sm" data-action="wait" data-rid="${r.id}" type="button">候补</button></div></div>`;
+    const badge = r.status !== "ONLINE"
+      ? `<span class="badge badge-red">${escapeHtml(r.status)}</span>`
+      : active
+        ? `<span class="badge ${active.status === "ACTIVE" ? "badge-green" : "badge-amber"}">${active.status === "ACTIVE" ? "运行中" : "待签到"}</span>`
+        : `<span class="badge badge-green">空闲可用</span>`;
+    const isGpu = r.category === "GPU";
+    const catChip = `<span class="chip ${isGpu ? "gpu" : "equip"}">${isGpu ? "GPU" : "实验仪器"}</span>`;
+    const memChip = r.memory_gb > 0 ? `<span class="chip mono">${r.memory_gb} GB</span>` : "";
+    const hostChip = `<span class="chip">${escapeHtml(r.node_host)}</span>`;
+    const holderBox = r.status !== "ONLINE"
+      ? `<div class="res-holder-box">维护/停机状态，预约接口将返回 409 拦截</div>`
+      : active
+        ? `<div class="res-holder-box"><strong>${escapeHtml(active.user_name)}</strong> · ${escapeHtml(active.title)}</div>`
+        : `<div class="res-holder-box free">当前空闲，可立即预约占用</div>`;
+    return `<div class="res-card ${cls}">
+      <div class="res-top">
+        <div class="res-title-wrap">
+          <span class="res-name">${escapeHtml(r.name)}</span>
+          <div class="res-tags">${catChip}${memChip}${hostChip}</div>
+        </div>
+        ${badge}
+      </div>
+      <div class="res-meta">${escapeHtml(r.spec)}</div>
+      ${holderBox}
+      <div class="res-actions">
+        <button class="btn btn-primary btn-sm" data-action="book" data-rid="${escapeHtml(r.id)}" type="button">立即预约</button>
+        <button class="btn btn-secondary btn-sm" data-action="wait" data-rid="${escapeHtml(r.id)}" type="button">加入候补</button>
+      </div>
+    </div>`;
   }).join("");
 
   document.getElementById("event-feed").innerHTML = snap.recent_events.slice(0, 12).map((ev) =>
-    `<div class="mini-card"><div class="event-head"><span class="mono">#${ev.seq} · ${ev.event_type}</span><span>${(ev.timestamp || "").slice(11, 19)}</span></div><div>${ev.summary}</div></div>`
-  ).join("");
+    `<div class="event-item ${eventAccentClass(ev.event_type)}">
+      <div class="event-head">
+        <span class="mono"><span class="event-seq">#${ev.seq}</span> · ${escapeHtml(ev.event_type)}</span>
+        <span class="mono">${escapeHtml((ev.timestamp || "").slice(11, 19))}</span>
+      </div>
+      <div>${escapeHtml(ev.summary)}</div>
+    </div>`
+  ).join("") || '<div class="empty-state">暂无实时同步事件</div>';
 
   const nowMs = Date.now(), totalMs = 7 * 24 * 3600 * 1000;
   const dayLabels = Array.from({ length: 7 }, (_, i) => {
     const d = new Date(nowMs + i * 24 * 3600 * 1000);
-    return i === 0 ? "今天" : `${d.getMonth() + 1}/${d.getDate()}`;
+    return i === 0 ? "今天" : `${d.getMonth() + 1}月${d.getDate()}日`;
   });
   document.getElementById("timeline-matrix").innerHTML =
-    `<div class="tl-row"><div class="tl-res-label">资源 / 7日窗口</div><div class="tl-header-track">${dayLabels.map((l) => `<span>${l}</span>`).join("")}</div></div>` +
+    `<div class="tl-row"><div class="tl-res-label">资源 / 7 日窗口</div><div class="tl-header-track">${dayLabels.map((l) => `<span>${l}</span>`).join("")}</div></div>` +
     snap.resources.map((r) => {
       const bars = activeResv.filter((x) => x.resource_id === r.id).map((x) => {
         const s = Date.parse(x.start_time), e = Date.parse(x.end_time);
         const lp = Math.max(0, Math.min(100, ((s - nowMs) / totalMs) * 100));
         const rp = Math.max(0, Math.min(100, ((e - nowMs) / totalMs) * 100));
         if (rp <= 0 || lp >= 100) return "";
-        const wp = Math.max(4.5, rp - lp);
+        const wp = Math.max(5.5, rp - lp);
         const c = x.title.includes("[紧急插队]") ? "emergency" : x.status === "ACTIVE" ? "active" : "pending";
-        return `<div class="tl-bar ${c}" style="left:${lp.toFixed(2)}%;width:${wp.toFixed(2)}%" title="${x.user_name} · ${x.title} (v${x.version})">${x.user_name}</div>`;
+        const tip = `${x.user_name} · ${x.title} (v${x.version}) | ${x.start_time.slice(5, 16)} ~ ${x.end_time.slice(5, 16)}`;
+        return `<div class="tl-bar ${c}" style="left:${lp.toFixed(2)}%;width:${wp.toFixed(2)}%" title="${escapeHtml(tip)}">${escapeHtml(x.user_name)} · ${escapeHtml(x.title)}</div>`;
       }).join("");
-      return `<div class="tl-row"><div class="tl-res-label">${r.name}</div><div class="tl-track"><div class="tl-grid-bg">${"<span></span>".repeat(7)}</div>${bars}</div></div>`;
+      return `<div class="tl-row">
+        <div class="tl-res-label">
+          <span>${escapeHtml(r.name)}</span>
+          <span class="tl-res-sub">${escapeHtml(r.node_host)}</span>
+        </div>
+        <div class="tl-track">
+          <div class="tl-grid-bg">${"<span></span>".repeat(7)}</div>
+          <div class="tl-now-line" title="当前时刻"></div>
+          ${bars}
+        </div>
+      </div>`;
     }).join("");
 
   document.getElementById("reservation-tbody").innerHTML = snap.reservations.slice(0, 25).map((r) => {
     const canAct = state.user && (state.user.role === "admin" || state.user.user_id === r.user_id);
     const isLive = r.status === "PENDING" || r.status === "ACTIVE";
-    let btns = "-";
+    const stMeta = STATUS_BADGE[r.status] || { cls: "badge-slate", label: r.status };
+    let btns = '<span class="hint">—</span>';
     if (canAct && isLive) {
-      btns = `${r.status === "PENDING" ? `<button class="btn btn-primary btn-sm" data-res-act="checkin" data-id="${r.id}" data-ver="${r.version}" type="button">签到</button> ` : ""}` +
-        `<button class="btn btn-secondary btn-sm" data-res-act="edit" data-id="${r.id}" data-ver="${r.version}" type="button">修改/转让</button> ` +
-        `<button class="btn btn-secondary btn-sm" data-res-act="renew" data-id="${r.id}" data-ver="${r.version}" type="button">续期+2h</button> ` +
-        `<button class="btn btn-danger btn-sm" data-res-act="release" data-id="${r.id}" data-ver="${r.version}" type="button">释放</button>`;
+      btns = `<div class="td-actions">` +
+        `${r.status === "PENDING" ? `<button class="btn btn-primary btn-sm" data-res-act="checkin" data-id="${r.id}" data-ver="${r.version}" type="button">签到</button>` : ""}` +
+        `<button class="btn btn-secondary btn-sm" data-res-act="edit" data-id="${r.id}" data-ver="${r.version}" type="button">修改/转让</button>` +
+        `<button class="btn btn-secondary btn-sm" data-res-act="renew" data-id="${r.id}" data-ver="${r.version}" type="button">续期+2h</button>` +
+        `<button class="btn btn-danger btn-sm" data-res-act="release" data-id="${r.id}" data-ver="${r.version}" type="button">释放</button>` +
+        `</div>`;
     }
-    return `<tr><td class="mono">#${r.id} <span class="badge badge-blue">v${r.version}</span></td><td>${r.resource_name}</td><td>${r.title}</td><td>${r.user_name}</td><td class="mono">${r.start_time.slice(5, 16)} ~ ${r.end_time.slice(5, 16)}</td><td><span class="badge ${isLive ? "badge-amber" : "badge-green"}">${r.status}</span></td><td>${btns}</td></tr>`;
-  }).join("");
+    return `<tr>
+      <td class="mono">#${r.id} <span class="badge badge-blue">v${r.version}</span></td>
+      <td><strong>${escapeHtml(r.resource_name)}</strong></td>
+      <td>${escapeHtml(r.title)}</td>
+      <td>${escapeHtml(r.user_name)}</td>
+      <td class="mono">${escapeHtml(r.start_time.slice(5, 16))} ~ ${escapeHtml(r.end_time.slice(5, 16))}</td>
+      <td><span class="badge ${stMeta.cls}">${escapeHtml(stMeta.label)}</span></td>
+      <td>${btns}</td>
+    </tr>`;
+  }).join("") || '<tr><td colspan="7"><div class="empty-state">暂无预约记录</div></td></tr>';
 
-  document.getElementById("waitlist-list").innerHTML = snap.waitlist.map((w) =>
-    `<div class="mini-card"><strong>${w.resource_name}</strong> · ${w.user_name} (P${w.priority})<div class="res-meta">${w.title} · ${w.status}</div></div>`
-  ).join("") || '<div class="hint">暂无候补记录</div>';
+  document.getElementById("waitlist-list").innerHTML = snap.waitlist.map((w) => {
+    const wBadge = w.status === "PROMOTED" ? "badge-green" : w.status === "WAITING" ? "badge-amber" : "badge-slate";
+    return `<div class="mini-card">
+      <div class="event-head">
+        <span><strong>${escapeHtml(w.resource_name)}</strong> · ${escapeHtml(w.user_name)}</span>
+        <span style="display:flex;gap:5px;"><span class="badge badge-blue">P${w.priority}</span><span class="badge ${wBadge}">${escapeHtml(w.status)}</span></span>
+      </div>
+      <div class="res-meta">${escapeHtml(w.title)} · <span class="mono">${escapeHtml(w.start_time.slice(5, 16))} ~ ${escapeHtml(w.end_time.slice(5, 16))}</span></div>
+    </div>`;
+  }).join("") || '<div class="empty-state">当前候补队列为空</div>';
 
-  document.getElementById("emergency-list").innerHTML = snap.emergency_requests.map((e) =>
-    `<div class="mini-card"><strong>${e.resource_name}</strong> · ${e.requester_name} (${e.status})<div class="res-meta">理由：${e.reason}</div>${state.user && state.user.role === "admin" && e.status === "PENDING" ? `<button class="btn btn-warn btn-sm" style="margin-top:6px" data-em-approve="${e.id}" type="button">管理员审批插队</button>` : ""}</div>`
-  ).join("") || '<div class="hint">暂无紧急插队申请</div>';
+  document.getElementById("emergency-list").innerHTML = snap.emergency_requests.map((e) => {
+    const eBadge = e.status === "APPROVED" ? "badge-green" : e.status === "PENDING" ? "badge-amber" : "badge-red";
+    return `<div class="mini-card">
+      <div class="event-head">
+        <span><strong>${escapeHtml(e.resource_name)}</strong> · ${escapeHtml(e.requester_name)}</span>
+        <span class="badge ${eBadge}">${escapeHtml(e.status)}</span>
+      </div>
+      <div class="res-meta">理由：${escapeHtml(e.reason)}</div>
+      ${state.user && state.user.role === "admin" && e.status === "PENDING" ? `<button class="btn btn-warn btn-sm" style="margin-top:8px" data-em-approve="${e.id}" type="button">管理员审批并原子插队</button>` : ""}
+    </div>`;
+  }).join("") || '<div class="empty-state">暂无紧急插队申请</div>';
 
   document.getElementById("idle-list").innerHTML = snap.idle_board.map((p) => {
     const canClose = state.user && p.status === "OPEN" && (state.user.role === "admin" || state.user.user_id === p.poster_id);
-    let footer = p.status === "CLAIMED" ? `<div class="res-meta">已由 ${p.claimer_name || "-"} 认领</div>` : `<div class="res-meta">该公告已关闭</div>`;
+    const statusBadge = p.status === "OPEN" ? "badge-green" : p.status === "CLAIMED" ? "badge-blue" : "badge-slate";
+    let footer = p.status === "CLAIMED"
+      ? `<div class="res-holder-box">已由 <strong>${escapeHtml(p.claimer_name || "-")}</strong> 认领</div>`
+      : `<div class="res-holder-box">该闲置公告已关闭</div>`;
     if (p.status === "OPEN") {
       footer = `<div class="res-actions"><button class="btn btn-primary btn-sm" data-idle-act="claim" data-id="${p.id}" type="button">一键认领</button>${canClose ? `<button class="btn btn-danger btn-sm" data-idle-act="close" data-id="${p.id}" type="button">关闭公告</button>` : ""}</div>`;
     }
-    return `<div class="res-card ${p.status === "OPEN" ? "idle" : "busy"}"><div class="res-top"><span class="res-name">${p.resource_name}</span><span class="badge ${p.status === "OPEN" ? "badge-green" : "badge-blue"}">${p.status}</span></div><div class="res-meta">发布者：${p.poster_name}</div><div class="res-meta">${p.note}</div>${footer}</div>`;
-  }).join("");
+    return `<div class="res-card ${p.status === "OPEN" ? "idle" : "busy"}">
+      <div class="res-top">
+        <span class="res-name">${escapeHtml(p.resource_name)}</span>
+        <span class="badge ${statusBadge}">${escapeHtml(p.status)}</span>
+      </div>
+      <div class="res-meta">发布者：<strong>${escapeHtml(p.poster_name)}</strong> · 截止 <span class="mono">${escapeHtml((p.available_until || "").slice(5, 16))}</span></div>
+      <div class="res-meta">${escapeHtml(p.note)}</div>
+      ${footer}
+    </div>`;
+  }).join("") || '<div class="empty-state">暂无闲置算力公告</div>';
 
   const isAdmin = state.user && state.user.role === "admin";
   document.getElementById("admin-guard-msg").classList.toggle("hidden", !!isAdmin);
   document.getElementById("admin-panel-body").classList.toggle("hidden", !isAdmin);
   if (isAdmin) {
-    document.getElementById("admin-res-status-list").innerHTML = snap.resources.map((r) =>
-      `<div class="mini-card" style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><span><strong>${r.name}</strong> (${r.status})</span><div style="display:flex;gap:6px;"><button class="btn btn-ghost btn-sm" data-adm-edit="${r.id}" type="button">编辑</button><button class="btn btn-secondary btn-sm" data-adm-st="ONLINE" data-rid="${r.id}" type="button">上线</button><button class="btn btn-warn btn-sm" data-adm-st="MAINTENANCE" data-rid="${r.id}" type="button">维护</button></div></div>`
-    ).join("");
+    document.getElementById("admin-res-status-list").innerHTML = snap.resources.map((r) => {
+      const stCls = r.status === "ONLINE" ? "badge-green" : "badge-red";
+      return `<div class="mini-card" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+        <div>
+          <strong>${escapeHtml(r.name)}</strong> <span class="badge ${stCls}">${escapeHtml(r.status)}</span>
+          <div class="res-meta">${escapeHtml(r.node_host)} · ${escapeHtml(r.spec)}</div>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <button class="btn btn-ghost btn-sm" data-adm-edit="${escapeHtml(r.id)}" type="button">编辑资料</button>
+          <button class="btn btn-secondary btn-sm" data-adm-st="ONLINE" data-rid="${escapeHtml(r.id)}" type="button">上线</button>
+          <button class="btn btn-warn btn-sm" data-adm-st="MAINTENANCE" data-rid="${escapeHtml(r.id)}" type="button">维护</button>
+        </div>
+      </div>`;
+    }).join("");
     if (snap.quota) {
       document.getElementById("aq-conc").value = snap.quota.max_concurrent_per_user;
       document.getElementById("aq-dur").value = snap.quota.max_duration_hours;
@@ -341,25 +479,57 @@ function renderAll() {
 
   const sel = document.getElementById("form-resource");
   const prev = sel.value;
-  sel.innerHTML = snap.resources.map((r) => `<option value="${r.id}">${r.name} (${r.status})</option>`).join("");
+  sel.innerHTML = snap.resources.map((r) => `<option value="${escapeHtml(r.id)}">${escapeHtml(r.name)} (${escapeHtml(r.status)})</option>`).join("");
   if (prev && snap.resources.some((r) => r.id === prev)) sel.value = prev;
+
+  const auditResSel = document.getElementById("audit-filter-res");
+  if (auditResSel) {
+    const prevAudRes = auditResSel.value;
+    auditResSel.innerHTML = `<option value="">全部资源</option>` +
+      snap.resources.map((r) => `<option value="${escapeHtml(r.id)}">${escapeHtml(r.name)}</option>`).join("");
+    if (prevAudRes && snap.resources.some((r) => r.id === prevAudRes)) auditResSel.value = prevAudRes;
+  }
 }
 
 async function loadStatsAndAudit() {
   try {
+    const resFilter = document.getElementById("audit-filter-res")?.value || "";
+    const actFilter = document.getElementById("audit-filter-action")?.value || "";
+    const auditParams = new URLSearchParams({ limit: "25" });
+    if (resFilter) auditParams.set("resource_id", resFilter);
+    if (actFilter) auditParams.set("action", actFilter);
+
     const [stats, audits] = await Promise.all([
       apiFetch(`/api/stats/utilization?days=${state.statsDays}`),
-      apiFetch("/api/audit-logs?limit=20"),
+      apiFetch(`/api/audit-logs?${auditParams.toString()}`),
     ]);
+
     document.getElementById("stats-box").innerHTML = stats.resources.map((r) =>
-      `<div class="mini-card"><div style="display:flex;justify-content:space-between;"><strong>${r.resource_name}</strong><span class="mono">${r.booked_hours}h (${r.utilization_pct}%)</span></div><div class="bar-bg"><div class="bar-fill" style="width:${Math.max(2, r.utilization_pct)}%"></div></div></div>`
+      `<div class="mini-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <strong>${escapeHtml(r.resource_name)}</strong>
+          <span class="mono" style="font-weight:700;">${r.booked_hours}h <span class="hint">(${r.utilization_pct}%)</span></span>
+        </div>
+        <div class="bar-bg"><div class="bar-fill" style="width:${Math.max(r.utilization_pct > 0 ? 4 : 0, r.utilization_pct)}%"></div></div>
+      </div>`
     ).join("");
+
     document.getElementById("member-stats-box").innerHTML = stats.members.map((m) =>
-      `<div class="mini-card"><strong>${m.display_name}</strong> · 有效 ${m.effective_hours}h · 爽约率 ${m.no_show_rate_pct}%（${m.expired_count}/${m.total_bookings}）</div>`
-    ).join("") || '<div class="hint">暂无窗口内成员记录</div>';
+      `<div class="mini-card" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+        <strong>${escapeHtml(m.display_name)}</strong>
+        <span class="mono">有效 ${m.effective_hours}h · 爽约率 ${m.no_show_rate_pct}%（${m.expired_count}/${m.total_bookings}）</span>
+      </div>`
+    ).join("") || '<div class="empty-state">暂无统计窗口内的成员记录</div>';
+
     document.getElementById("audit-box").innerHTML = audits.logs.map((a) =>
-      `<div class="mini-card"><div class="event-head"><span class="mono">#${a.seq} · ${a.action}</span><span class="badge ${a.outcome === "CONFLICT" ? "badge-red" : "badge-green"}">${a.outcome}</span></div><div class="res-meta">${a.actor_name} · ${a.resource_id || "global"} · ${(a.created_at || "").slice(11, 19)}</div></div>`
-    ).join("");
+      `<div class="mini-card">
+        <div class="event-head">
+          <span class="mono"><span class="event-seq">#${a.seq}</span> · ${escapeHtml(a.action)}</span>
+          <span class="badge ${a.outcome === "CONFLICT" ? "badge-red" : "badge-green"}">${escapeHtml(a.outcome)}</span>
+        </div>
+        <div class="res-meta">${escapeHtml(a.actor_name)} · ${escapeHtml(a.resource_id || "global")} · <span class="mono">${escapeHtml((a.created_at || "").slice(11, 19))}</span></div>
+      </div>`
+    ).join("") || '<div class="empty-state">当前筛选条件下暂无审计日志</div>';
   } catch (_) {}
 }
 
@@ -367,13 +537,36 @@ function openModal(mode, rid = null) {
   state.modalMode = mode;
   const titles = { reservation: "新建算力 / 仪器预约", waitlist: "加入候补队列", emergency: "提交紧急科研插队申请", idle: "发布闲置算力公告" };
   document.getElementById("modal-title").textContent = titles[mode] || "提交";
+  const priWrap = document.getElementById("form-priority-wrap");
+  if (priWrap) priWrap.classList.toggle("hidden", mode !== "waitlist");
   if (rid) document.getElementById("form-resource").value = rid;
   document.getElementById("modal-backdrop").classList.remove("hidden");
 }
 
 document.addEventListener("DOMContentLoaded", () => {
+  try {
+    const savedTheme = localStorage.getItem("labsync_theme");
+    if (savedTheme === "dark" || savedTheme === "light") applyTheme(savedTheme);
+  } catch (_) {}
+
   document.getElementById("auth-tab-login").addEventListener("click", () => showAuthScreen("login"));
   document.getElementById("auth-tab-register").addEventListener("click", () => showAuthScreen("register"));
+
+  document.getElementById("btn-theme-toggle")?.addEventListener("click", toggleTheme);
+  document.getElementById("btn-auth-theme-toggle")?.addEventListener("click", toggleTheme);
+
+  document.querySelectorAll("button[data-close-modal]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.getElementById(btn.dataset.closeModal)?.classList.add("hidden");
+    });
+  });
+
+  ["modal-backdrop", "edit-backdrop", "edit-res-backdrop"].forEach((id) => {
+    const el = document.getElementById(id);
+    el?.addEventListener("click", (e) => {
+      if (e.target === el) el.classList.add("hidden");
+    });
+  });
 
   document.querySelectorAll("button[data-quick-login]").forEach((btn) => {
     btn.addEventListener("click", async () => {
@@ -430,14 +623,6 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   document.querySelectorAll(".nav-item, .mobile-nav-btn").forEach((btn) => btn.addEventListener("click", () => switchView(btn.dataset.view)));
-  const themeBtn = document.getElementById("btn-theme-toggle");
-  if (themeBtn) {
-    themeBtn.addEventListener("click", () => {
-      const isDark = document.documentElement.getAttribute("data-theme") === "dark";
-      document.documentElement.setAttribute("data-theme", isDark ? "light" : "dark");
-      themeBtn.textContent = isDark ? "深色模式" : "浅色模式";
-    });
-  }
   document.getElementById("btn-switch-account").addEventListener("click", () => showAuthScreen("login"));
   document.getElementById("btn-logout").addEventListener("click", async () => {
     try { await apiFetch("/api/auth/logout", { method: "POST" }); } catch (_) {}
@@ -486,6 +671,16 @@ document.addEventListener("DOMContentLoaded", () => {
     await loadStatsAndAudit();
   });
 
+  document.getElementById("audit-filter-res")?.addEventListener("change", loadStatsAndAudit);
+  document.getElementById("audit-filter-action")?.addEventListener("change", loadStatsAndAudit);
+  document.getElementById("btn-audit-filter-reset")?.addEventListener("click", () => {
+    const r = document.getElementById("audit-filter-res");
+    const a = document.getElementById("audit-filter-action");
+    if (r) r.value = "";
+    if (a) a.value = "";
+    loadStatsAndAudit();
+  });
+
   document.getElementById("resource-grid").addEventListener("click", (e) => {
     const btn = e.target.closest("button[data-action]");
     if (!btn) return;
@@ -504,8 +699,8 @@ document.addEventListener("DOMContentLoaded", () => {
       document.getElementById("edit-ver-badge").textContent = `基于 v${r.version}`;
       document.getElementById("edit-title").value = r.title;
       document.getElementById("edit-end-delta").value = "0";
-      document.getElementById("edit-transfer-user").innerHTML = `<option value="">保持当前持有人 (${r.user_name})</option>` +
-        (state.snapshot.users || []).map((u) => `<option value="${u.id}">${u.display_name} (${u.username})</option>`).join("");
+      document.getElementById("edit-transfer-user").innerHTML = `<option value="">保持当前持有人 (${escapeHtml(r.user_name)})</option>` +
+        (state.snapshot.users || []).map((u) => `<option value="${u.id}">${escapeHtml(u.display_name)} (${escapeHtml(u.username)})</option>`).join("");
       document.getElementById("edit-backdrop").classList.remove("hidden");
       return;
     }
@@ -562,8 +757,9 @@ document.addEventListener("DOMContentLoaded", () => {
         await apiFetch("/api/reservations", { method: "POST", headers: { "Idempotency-Key": genUUID() }, body: JSON.stringify({ resource_id, title, start_time, end_time }) });
         showBanner("预约提交成功", "success");
       } else if (state.modalMode === "waitlist") {
-        await apiFetch("/api/waitlist", { method: "POST", body: JSON.stringify({ resource_id, title, start_time, end_time, priority: 2 }) });
-        showBanner("已加入候补队列", "success");
+        const priority = parseInt(document.getElementById("form-priority")?.value, 10) || 2;
+        await apiFetch("/api/waitlist", { method: "POST", body: JSON.stringify({ resource_id, title, start_time, end_time, priority }) });
+        showBanner(`已加入候补队列（优先级 P${priority}）`, "success");
       } else if (state.modalMode === "emergency") {
         await apiFetch("/api/emergency-requests", { method: "POST", body: JSON.stringify({ resource_id, title, reason: title, start_time, end_time }) });
         showBanner("紧急插队申请已提交", "info");
