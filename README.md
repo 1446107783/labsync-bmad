@@ -61,8 +61,9 @@ pytest -v
 
 | 姓名 / 学号 | 角色 | 负责模块与交付产物 |
 | :--- | :--- | :--- |
-| 黄宇豪 / 2601027166 | 组长（主要负责人） | 需求与规划：`product-brief.md`、`PRD.md`、`DESIGN.md`、`epics.md`；架构与并发引擎：`architecture.md`、`project-context.md`、`db.py`、`services.py`、`_bmad/custom/workflows/concurrency-audit/`；统筹 `decision-log.md`、双冲刺排期与最终集成演示 |
-| 陈乐言 / 2601020057 | 第二负责人 | 实时同步与前端：`sync.py`、`main.py`、`src/frontend/*`、WebSocket 缺口自愈、`lan_launcher.py`；测试与实验：`tests/*`、`sprint-status.yaml`、实验 A 证据归档、`retrospective.md` |
+| 黄宇豪 / 2601027166 | 组长（主要负责人） | 需求与规划：`product-brief.md`、`PRD.md`、`DESIGN.md`、`epics.md`；架构与并发引擎：`architecture.md`、`project-context.md`、`db.py`、`services.py`、`_bmad/custom/workflows/concurrency-audit/`；统筹 `decision-log.md` 与最终集成 |
+| 陈乐言 / 2601020057 | 第二负责人 | 实时同步与前端：`sync.py`、`main.py`、`src/frontend/*`、WebSocket 缺口自愈、`lan_launcher.py`；双冲刺排期与 `retrospective.md` 复盘撰写 |
+| 林大豪 / 2601020063 | 测试与实验负责人 | `tests/*`（23 项自动化用例）、`sprint-status.yaml` 状态流转、实验 A 证据归档与原始计时、`labsync-demo-video.mp4` 演示录屏 |
 
 ---
 
