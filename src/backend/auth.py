@@ -6,7 +6,7 @@ import secrets
 from typing import Any, Dict, Optional
 from fastapi import Header, HTTPException
 
-from .db import Database, hash_password, utc_iso
+from .db import Database, get_global_seq, hash_password, record_audit, utc_iso
 
 
 def authenticate_user(db: Database, username: str, password: str) -> Dict[str, Any]:
@@ -63,24 +63,50 @@ def register_user(db: Database, username: str, display_name: str, password: str)
     if len(password) < 6:
         raise HTTPException(status_code=400, detail={"error_code": "WEAK_PASSWORD", "message": "密码长度至少 6 位"})
     now = utc_iso()
+    duplicate_exists = False
     with db.write_tx() as conn:
         exists = conn.execute("SELECT id FROM users WHERE username = ?", (uname,)).fetchone()
         if exists:
-            raise HTTPException(status_code=409, detail={"error_code": "USERNAME_EXISTS", "message": f"用户名 {uname} 已被注册"})
-        cur = conn.execute(
-            "INSERT INTO users (username, display_name, password_hash, role, created_at) VALUES (?, ?, ?, 'student', ?)",
-            (uname, display_name.strip(), hash_password(password), now),
+            duplicate_exists = True
+        else:
+            cur = conn.execute(
+                "INSERT INTO users (username, display_name, password_hash, role, created_at) VALUES (?, ?, ?, 'student', ?)",
+                (uname, display_name.strip(), hash_password(password), now),
+            )
+            uid = cur.lastrowid
+            token = secrets.token_hex(24)
+            conn.execute("INSERT INTO sessions (token, user_id, created_at) VALUES (?, ?, ?)", (token, uid, now))
+            return {
+                "token": token,
+                "user_id": uid,
+                "username": uname,
+                "display_name": display_name.strip(),
+                "role": "student",
+            }
+
+    if duplicate_exists:
+        with db.write_tx() as conn:
+            seq_now = get_global_seq(conn)
+            record_audit(
+                conn,
+                seq=seq_now,
+                actor_id=None,
+                actor_name=uname,
+                action="AUTH_REGISTER_CONFLICT",
+                resource_id=None,
+                entity_type="user",
+                entity_id=uname,
+                outcome="CONFLICT",
+                detail={"reason": "USERNAME_EXISTS", "username": uname},
+            )
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "error_code": "USERNAME_EXISTS",
+                "message": f"用户名 {uname} 已被注册",
+                "server_seq": seq_now,
+            },
         )
-        uid = cur.lastrowid
-        token = secrets.token_hex(24)
-        conn.execute("INSERT INTO sessions (token, user_id, created_at) VALUES (?, ?, ?)", (token, uid, now))
-        return {
-            "token": token,
-            "user_id": uid,
-            "username": uname,
-            "display_name": display_name.strip(),
-            "role": "student",
-        }
 
 
 def logout_user(db: Database, authorization: Optional[str]) -> Dict[str, Any]:

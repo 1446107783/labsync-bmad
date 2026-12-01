@@ -112,7 +112,7 @@ def _fetch_idle_post(conn: sqlite3.Connection, post_id: int) -> Optional[Dict[st
 
 
 def _is_night_slot(start_dt: datetime, night_start: int, night_end: int) -> bool:
-    h = start_dt.hour
+    h = start_dt.astimezone().hour
     if night_start > night_end:
         return h >= night_start or h < night_end
     return night_start <= h < night_end
@@ -374,42 +374,57 @@ def create_resource(db: Database, user: Dict[str, Any], data: Dict[str, Any]) ->
     if data["category"] not in ("GPU", "EQUIPMENT"):
         raise HTTPException(status_code=400, detail={"error_code": "INVALID_CATEGORY", "message": "类别必须为 GPU 或 EQUIPMENT"})
     now = utc_iso()
+    conflict_detail: Optional[Dict[str, Any]] = None
     with db.write_tx() as conn:
         exists = conn.execute("SELECT id FROM resources WHERE id = ?", (data["id"],)).fetchone()
         if exists:
-            raise HTTPException(status_code=409, detail={"error_code": "RESOURCE_EXISTS", "message": "资源 ID 已存在"})
-        conn.execute(
-            """
-            INSERT INTO resources (id, name, category, node_host, spec, memory_gb, status, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, 'ONLINE', ?)
-            """,
-            (data["id"], data["name"], data["category"], data["node_host"], data["spec"], data["memory_gb"], now),
-        )
-        seq = bump_global_seq(conn)
-        resource = dict(conn.execute("SELECT * FROM resources WHERE id = ?", (data["id"],)).fetchone())
-        record_audit(
-            conn,
-            seq=seq,
-            actor_id=user["id"],
-            actor_name=user["display_name"],
-            action="RESOURCE_CREATED",
-            resource_id=data["id"],
-            entity_type="resource",
-            entity_id=data["id"],
-            outcome="SUCCESS",
-            detail=resource,
-        )
-        ev = record_event(
-            conn,
-            seq=seq,
-            event_type="RESOURCE_CREATED",
-            actor_name=user["display_name"],
-            target_user_id=None,
-            resource_id=data["id"],
-            summary=f"{user['display_name']} 新增资源 {data['name']} ({data['spec']})",
-            payload={"resource": resource},
-        )
-        return {"resource": resource, "seq": seq}, [ev]
+            conflict_detail = {"error_code": "RESOURCE_EXISTS", "message": "资源 ID 已存在"}
+        else:
+            conn.execute(
+                """
+                INSERT INTO resources (id, name, category, node_host, spec, memory_gb, status, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, 'ONLINE', ?)
+                """,
+                (data["id"], data["name"], data["category"], data["node_host"], data["spec"], data["memory_gb"], now),
+            )
+            seq = bump_global_seq(conn)
+            resource = dict(conn.execute("SELECT * FROM resources WHERE id = ?", (data["id"],)).fetchone())
+            record_audit(
+                conn,
+                seq=seq,
+                actor_id=user["id"],
+                actor_name=user["display_name"],
+                action="RESOURCE_CREATED",
+                resource_id=data["id"],
+                entity_type="resource",
+                entity_id=data["id"],
+                outcome="SUCCESS",
+                detail=resource,
+            )
+            ev = record_event(
+                conn,
+                seq=seq,
+                event_type="RESOURCE_CREATED",
+                actor_name=user["display_name"],
+                target_user_id=None,
+                resource_id=data["id"],
+                summary=f"{user['display_name']} 新增资源 {data['name']} ({data['spec']})",
+                payload={"resource": resource},
+            )
+            return {"resource": resource, "seq": seq}, [ev]
+
+    seq_now = _persist_conflict_audit(
+        db,
+        actor_id=user["id"],
+        actor_name=user["display_name"],
+        action="RESOURCE_CREATE_CONFLICT",
+        resource_id=data["id"],
+        entity_type="resource",
+        entity_id=data["id"],
+        detail={"reason": "RESOURCE_EXISTS"},
+    )
+    conflict_detail["server_seq"] = seq_now  # type: ignore[index]
+    raise HTTPException(status_code=409, detail=conflict_detail)
 
 
 def update_resource(
@@ -936,10 +951,14 @@ def release_reservation_cas(
 def checkin_reservation(
     db: Database, user: Dict[str, Any], reservation_id: int, expected_version: int
 ) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
+    conflict_payload: Optional[Tuple[str, Dict[str, Any], Dict[str, Any]]] = None
+    resource_id_for_audit: Optional[str] = None
+
     with db.write_tx() as conn:
         existing = _fetch_reservation_with_user(conn, reservation_id)
         if not existing:
             raise HTTPException(status_code=404, detail={"error_code": "NOT_FOUND", "message": "预约单不存在"})
+        resource_id_for_audit = existing["resource_id"]
         if user["role"] != "admin" and existing["user_id"] != user["id"]:
             raise HTTPException(status_code=403, detail={"error_code": "FORBIDDEN", "message": "无权签到此预约"})
         now = utc_iso()
@@ -953,40 +972,60 @@ def checkin_reservation(
         )
         if cur.rowcount != 1:
             latest = _fetch_reservation_with_user(conn, reservation_id)
-            raise HTTPException(
-                status_code=409,
-                detail={
+            conflict_payload = (
+                "RESERVATION_VERSION_CONFLICT",
+                {
+                    "reason": "VERSION_CONFLICT",
+                    "expected_version": expected_version,
+                    "actual_version": latest["version"] if latest else None,
+                    "status": latest["status"] if latest else None,
+                },
+                {
                     "error_code": "VERSION_CONFLICT",
                     "message": "签到失败：版本号已变化或预约已非待签到状态",
                     "latest_snapshot": latest,
-                    "server_seq": get_global_seq(conn),
                 },
             )
-        seq = bump_global_seq(conn)
-        updated = _fetch_reservation_with_user(conn, reservation_id)
-        record_audit(
-            conn,
-            seq=seq,
-            actor_id=user["id"],
-            actor_name=user["display_name"],
-            action="RESERVATION_CHECKED_IN",
-            resource_id=updated["resource_id"],
-            entity_type="reservation",
-            entity_id=str(reservation_id),
-            outcome="SUCCESS",
-            detail={"version": updated["version"]},
-        )
-        ev = record_event(
-            conn,
-            seq=seq,
-            event_type="RESERVATION_CHECKED_IN",
-            actor_name=user["display_name"],
-            target_user_id=updated["user_id"],
-            resource_id=updated["resource_id"],
-            summary=f"{user['display_name']} 已签到上机 {updated['resource_name']}",
-            payload={"reservation": updated},
-        )
-        return {"reservation": updated, "seq": seq}, [ev]
+        else:
+            seq = bump_global_seq(conn)
+            updated = _fetch_reservation_with_user(conn, reservation_id)
+            record_audit(
+                conn,
+                seq=seq,
+                actor_id=user["id"],
+                actor_name=user["display_name"],
+                action="RESERVATION_CHECKED_IN",
+                resource_id=updated["resource_id"],
+                entity_type="reservation",
+                entity_id=str(reservation_id),
+                outcome="SUCCESS",
+                detail={"version": updated["version"]},
+            )
+            ev = record_event(
+                conn,
+                seq=seq,
+                event_type="RESERVATION_CHECKED_IN",
+                actor_name=user["display_name"],
+                target_user_id=updated["user_id"],
+                resource_id=updated["resource_id"],
+                summary=f"{user['display_name']} 已签到上机 {updated['resource_name']}",
+                payload={"reservation": updated},
+            )
+            return {"reservation": updated, "seq": seq}, [ev]
+
+    action, audit_detail, http_detail = conflict_payload  # type: ignore[misc]
+    seq_now = _persist_conflict_audit(
+        db,
+        actor_id=user["id"],
+        actor_name=user["display_name"],
+        action=action,
+        resource_id=resource_id_for_audit,
+        entity_type="reservation",
+        entity_id=str(reservation_id),
+        detail=audit_detail,
+    )
+    http_detail["server_seq"] = seq_now
+    raise HTTPException(status_code=409, detail=http_detail)
 
 
 def renew_reservation(
@@ -1003,84 +1042,92 @@ def renew_reservation(
         if user["role"] != "admin" and existing["user_id"] != user["id"]:
             raise HTTPException(status_code=403, detail={"error_code": "FORBIDDEN", "message": "无权续期此预约"})
         if existing["status"] not in ACTIVE_RES_STATUSES:
-            raise HTTPException(status_code=409, detail={"error_code": "INVALID_STATE", "message": "当前状态不可续期"})
-
-        start_dt = parse_utc(existing["start_time"])
-        new_end_dt = parse_utc(existing["end_time"]) + timedelta(hours=extend_hours)
-        new_end_iso = utc_iso(new_end_dt)
-
-        quota_err = _check_user_quota(conn, existing["user_id"], start_dt, new_end_dt, exclude_id=reservation_id)
-        if quota_err is not None:
             conflict_payload = (
                 "RESERVATION_REJECTED",
-                {"reason": "QUOTA_EXCEEDED", "extend_hours": extend_hours},
-                {"error_code": "QUOTA_EXCEEDED", "message": quota_err["message"], "latest_snapshot": existing},
+                {"reason": "INVALID_STATE", "status": existing["status"], "extend_hours": extend_hours},
+                {
+                    "error_code": "INVALID_STATE",
+                    "message": "当前状态不可续期",
+                    "latest_snapshot": existing,
+                },
             )
         else:
-            conflict = _check_overlap(conn, existing["resource_id"], existing["start_time"], new_end_iso, exclude_id=reservation_id)
-            if conflict is not None:
+            start_dt = parse_utc(existing["start_time"])
+            new_end_dt = parse_utc(existing["end_time"]) + timedelta(hours=extend_hours)
+            new_end_iso = utc_iso(new_end_dt)
+
+            quota_err = _check_user_quota(conn, existing["user_id"], start_dt, new_end_dt, exclude_id=reservation_id)
+            if quota_err is not None:
                 conflict_payload = (
-                    "RESERVATION_CONFLICT",
-                    {
-                        "reason": "RENEW_CONFLICT",
-                        "conflict_holder": conflict["user_name"],
-                        "conflict_id": conflict["id"],
-                        "extend_hours": extend_hours,
-                    },
-                    {
-                        "error_code": "RENEW_CONFLICT",
-                        "message": f"续期失败：后续时段已被 {conflict['user_name']} 预约",
-                        "conflict_holder": conflict["user_name"],
-                        "latest_snapshot": existing,
-                    },
+                    "RESERVATION_REJECTED",
+                    {"reason": "QUOTA_EXCEEDED", "extend_hours": extend_hours},
+                    {"error_code": "QUOTA_EXCEEDED", "message": quota_err["message"], "latest_snapshot": existing},
                 )
             else:
-                now = utc_iso()
-                cur = conn.execute(
-                    """
-                    UPDATE reservations
-                    SET end_time = ?, version = version + 1, updated_at = ?
-                    WHERE id = ? AND version = ?
-                    """,
-                    (new_end_iso, now, reservation_id, expected_version),
-                )
-                if cur.rowcount != 1:
-                    latest = _fetch_reservation_with_user(conn, reservation_id)
+                conflict = _check_overlap(conn, existing["resource_id"], existing["start_time"], new_end_iso, exclude_id=reservation_id)
+                if conflict is not None:
                     conflict_payload = (
-                        "RESERVATION_VERSION_CONFLICT",
-                        {"reason": "VERSION_CONFLICT", "expected_version": expected_version, "actual_version": latest["version"] if latest else None},
+                        "RESERVATION_CONFLICT",
                         {
-                            "error_code": "VERSION_CONFLICT",
-                            "message": "续期失败：预约版本号已过期",
-                            "latest_snapshot": latest,
+                            "reason": "RENEW_CONFLICT",
+                            "conflict_holder": conflict["user_name"],
+                            "conflict_id": conflict["id"],
+                            "extend_hours": extend_hours,
+                        },
+                        {
+                            "error_code": "RENEW_CONFLICT",
+                            "message": f"续期失败：后续时段已被 {conflict['user_name']} 预约",
+                            "conflict_holder": conflict["user_name"],
+                            "latest_snapshot": existing,
                         },
                     )
                 else:
-                    seq = bump_global_seq(conn)
-                    updated = _fetch_reservation_with_user(conn, reservation_id)
-                    record_audit(
-                        conn,
-                        seq=seq,
-                        actor_id=user["id"],
-                        actor_name=user["display_name"],
-                        action="RESERVATION_RENEWED",
-                        resource_id=updated["resource_id"],
-                        entity_type="reservation",
-                        entity_id=str(reservation_id),
-                        outcome="SUCCESS",
-                        detail={"extend_hours": extend_hours, "new_end_time": new_end_iso},
+                    now = utc_iso()
+                    cur = conn.execute(
+                        """
+                        UPDATE reservations
+                        SET end_time = ?, version = version + 1, updated_at = ?
+                        WHERE id = ? AND version = ?
+                        """,
+                        (new_end_iso, now, reservation_id, expected_version),
                     )
-                    ev = record_event(
-                        conn,
-                        seq=seq,
-                        event_type="RESERVATION_RENEWED",
-                        actor_name=user["display_name"],
-                        target_user_id=updated["user_id"],
-                        resource_id=updated["resource_id"],
-                        summary=f"{user['display_name']} 为 {updated['resource_name']} 续期 +{extend_hours}h",
-                        payload={"reservation": updated},
-                    )
-                    return {"reservation": updated, "seq": seq}, [ev]
+                    if cur.rowcount != 1:
+                        latest = _fetch_reservation_with_user(conn, reservation_id)
+                        conflict_payload = (
+                            "RESERVATION_VERSION_CONFLICT",
+                            {"reason": "VERSION_CONFLICT", "expected_version": expected_version, "actual_version": latest["version"] if latest else None},
+                            {
+                                "error_code": "VERSION_CONFLICT",
+                                "message": "续期失败：预约版本号已过期",
+                                "latest_snapshot": latest,
+                            },
+                        )
+                    else:
+                        seq = bump_global_seq(conn)
+                        updated = _fetch_reservation_with_user(conn, reservation_id)
+                        record_audit(
+                            conn,
+                            seq=seq,
+                            actor_id=user["id"],
+                            actor_name=user["display_name"],
+                            action="RESERVATION_RENEWED",
+                            resource_id=updated["resource_id"],
+                            entity_type="reservation",
+                            entity_id=str(reservation_id),
+                            outcome="SUCCESS",
+                            detail={"extend_hours": extend_hours, "new_end_time": new_end_iso},
+                        )
+                        ev = record_event(
+                            conn,
+                            seq=seq,
+                            event_type="RESERVATION_RENEWED",
+                            actor_name=user["display_name"],
+                            target_user_id=updated["user_id"],
+                            resource_id=updated["resource_id"],
+                            summary=f"{user['display_name']} 为 {updated['resource_name']} 续期 +{extend_hours}h",
+                            payload={"reservation": updated},
+                        )
+                        return {"reservation": updated, "seq": seq}, [ev]
 
     action, audit_detail, http_detail = conflict_payload  # type: ignore[misc]
     seq_now = _persist_conflict_audit(
@@ -1290,109 +1337,129 @@ def approve_emergency_request(
     """Atomically preempt overlapping normal reservations and grant emergency slot (Story 2.5)."""
     now = utc_iso()
     events: List[Dict[str, Any]] = []
+    conflict_resource_id: Optional[str] = None
+    conflict_detail: Optional[Dict[str, Any]] = None
     with db.write_tx() as conn:
         req = _fetch_emergency_request(conn, request_id)
         if not req:
             raise HTTPException(status_code=404, detail={"error_code": "NOT_FOUND", "message": "紧急申请不存在"})
         if req["status"] != "PENDING":
-            raise HTTPException(status_code=409, detail={"error_code": "ALREADY_REVIEWED", "message": "该申请已审批"})
-
-        impacted = conn.execute(
-            """
-            SELECT r.*, u.display_name AS user_name
-            FROM reservations r
-            JOIN users u ON u.id = r.user_id
-            WHERE r.resource_id = ?
-              AND r.status IN ('PENDING', 'ACTIVE')
-              AND r.start_time < ?
-              AND r.end_time > ?
-            """,
-            (req["resource_id"], req["end_time"], req["start_time"]),
-        ).fetchall()
-
-        preempted_ids: List[int] = []
-        for imp in impacted:
-            conn.execute(
-                "UPDATE reservations SET status = 'PREEMPTED', version = version + 1, updated_at = ? WHERE id = ?",
-                (now, imp["id"]),
-            )
-            preempted_ids.append(int(imp["id"]))
-            wl_cur = conn.execute(
+            conflict_resource_id = req["resource_id"]
+            conflict_detail = {
+                "error_code": "ALREADY_REVIEWED",
+                "message": "该申请已审批",
+                "latest_snapshot": req,
+            }
+        else:
+            impacted = conn.execute(
                 """
-                INSERT INTO waitlist (resource_id, user_id, title, start_time, end_time, priority, status, created_at)
-                VALUES (?, ?, ?, ?, ?, 5, 'WAITING', ?)
+                SELECT r.*, u.display_name AS user_name
+                FROM reservations r
+                JOIN users u ON u.id = r.user_id
+                WHERE r.resource_id = ?
+                  AND r.status IN ('PENDING', 'ACTIVE')
+                  AND r.start_time < ?
+                  AND r.end_time > ?
                 """,
-                (imp["resource_id"], imp["user_id"], f"[被插队优先候补] {imp['title']}", imp["start_time"], imp["end_time"], now),
+                (req["resource_id"], req["end_time"], req["start_time"]),
+            ).fetchall()
+
+            preempted_ids: List[int] = []
+            for imp in impacted:
+                conn.execute(
+                    "UPDATE reservations SET status = 'PREEMPTED', version = version + 1, updated_at = ? WHERE id = ?",
+                    (now, imp["id"]),
+                )
+                preempted_ids.append(int(imp["id"]))
+                wl_cur = conn.execute(
+                    """
+                    INSERT INTO waitlist (resource_id, user_id, title, start_time, end_time, priority, status, created_at)
+                    VALUES (?, ?, ?, ?, ?, 5, 'WAITING', ?)
+                    """,
+                    (imp["resource_id"], imp["user_id"], f"[被插队优先候补] {imp['title']}", imp["start_time"], imp["end_time"], now),
+                )
+                new_wl_item = _fetch_waitlist_item(conn, wl_cur.lastrowid)
+                p_seq = bump_global_seq(conn)
+                p_res = _fetch_reservation_with_user(conn, imp["id"])
+                events.append(
+                    record_event(
+                        conn,
+                        seq=p_seq,
+                        event_type="EMERGENCY_PREEMPTED",
+                        actor_name=admin_user["display_name"],
+                        target_user_id=imp["user_id"],
+                        resource_id=imp["resource_id"],
+                        summary=f"紧急插队调整：{imp['user_name']} 的 {req['resource_name']} 预约已转为优先候补",
+                        payload={
+                            "reservation": p_res,
+                            "waitlist_item": new_wl_item,
+                            "emergency_request_id": request_id,
+                        },
+                    )
+                )
+
+            cur = conn.execute(
+                """
+                INSERT INTO reservations (
+                    resource_id, user_id, title, start_time, end_time, status, version, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, 'PENDING', 1, ?, ?)
+                """,
+                (req["resource_id"], req["requester_id"], f"[紧急插队] {req['title']}", req["start_time"], req["end_time"], now, now),
             )
-            new_wl_item = _fetch_waitlist_item(conn, wl_cur.lastrowid)
-            p_seq = bump_global_seq(conn)
-            p_res = _fetch_reservation_with_user(conn, imp["id"])
+            new_res_id = cur.lastrowid
+            conn.execute(
+                """
+                UPDATE emergency_requests
+                SET status = 'APPROVED', reviewed_by = ?, created_reservation_id = ?, reviewed_at = ?
+                WHERE id = ?
+                """,
+                (admin_user["id"], new_res_id, now, request_id),
+            )
+            seq = bump_global_seq(conn)
+            created_res = _fetch_reservation_with_user(conn, new_res_id)
+            updated_req = _fetch_emergency_request(conn, request_id)
+            record_audit(
+                conn,
+                seq=seq,
+                actor_id=admin_user["id"],
+                actor_name=admin_user["display_name"],
+                action="EMERGENCY_APPROVED",
+                resource_id=req["resource_id"],
+                entity_type="emergency_request",
+                entity_id=str(request_id),
+                outcome="SUCCESS",
+                detail={"new_reservation_id": new_res_id, "preempted_ids": preempted_ids},
+            )
             events.append(
                 record_event(
                     conn,
-                    seq=p_seq,
-                    event_type="EMERGENCY_PREEMPTED",
+                    seq=seq,
+                    event_type="EMERGENCY_APPROVED",
                     actor_name=admin_user["display_name"],
-                    target_user_id=imp["user_id"],
-                    resource_id=imp["resource_id"],
-                    summary=f"紧急插队调整：{imp['user_name']} 的 {req['resource_name']} 预约已转为优先候补",
+                    target_user_id=req["requester_id"],
+                    resource_id=req["resource_id"],
+                    summary=f"{admin_user['display_name']} 批准了 {req['requester_name']} 的紧急插队申请（{req['resource_name']}）",
                     payload={
-                        "reservation": p_res,
-                        "waitlist_item": new_wl_item,
-                        "emergency_request_id": request_id,
+                        "reservation": created_res,
+                        "emergency_request": updated_req,
+                        "preempted_ids": preempted_ids,
                     },
                 )
             )
+            return {"reservation": created_res, "emergency_request": updated_req, "preempted_ids": preempted_ids, "seq": seq}, events
 
-        cur = conn.execute(
-            """
-            INSERT INTO reservations (
-                resource_id, user_id, title, start_time, end_time, status, version, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, 'PENDING', 1, ?, ?)
-            """,
-            (req["resource_id"], req["requester_id"], f"[紧急插队] {req['title']}", req["start_time"], req["end_time"], now, now),
-        )
-        new_res_id = cur.lastrowid
-        conn.execute(
-            """
-            UPDATE emergency_requests
-            SET status = 'APPROVED', reviewed_by = ?, created_reservation_id = ?, reviewed_at = ?
-            WHERE id = ?
-            """,
-            (admin_user["id"], new_res_id, now, request_id),
-        )
-        seq = bump_global_seq(conn)
-        created_res = _fetch_reservation_with_user(conn, new_res_id)
-        updated_req = _fetch_emergency_request(conn, request_id)
-        record_audit(
-            conn,
-            seq=seq,
-            actor_id=admin_user["id"],
-            actor_name=admin_user["display_name"],
-            action="EMERGENCY_APPROVED",
-            resource_id=req["resource_id"],
-            entity_type="emergency_request",
-            entity_id=str(request_id),
-            outcome="SUCCESS",
-            detail={"new_reservation_id": new_res_id, "preempted_ids": preempted_ids},
-        )
-        events.append(
-            record_event(
-                conn,
-                seq=seq,
-                event_type="EMERGENCY_APPROVED",
-                actor_name=admin_user["display_name"],
-                target_user_id=req["requester_id"],
-                resource_id=req["resource_id"],
-                summary=f"{admin_user['display_name']} 批准了 {req['requester_name']} 的紧急插队申请（{req['resource_name']}）",
-                payload={
-                    "reservation": created_res,
-                    "emergency_request": updated_req,
-                    "preempted_ids": preempted_ids,
-                },
-            )
-        )
-        return {"reservation": created_res, "emergency_request": updated_req, "preempted_ids": preempted_ids, "seq": seq}, events
+    seq_now = _persist_conflict_audit(
+        db,
+        actor_id=admin_user["id"],
+        actor_name=admin_user["display_name"],
+        action="EMERGENCY_REVIEW_CONFLICT",
+        resource_id=conflict_resource_id,
+        entity_type="emergency_request",
+        entity_id=str(request_id),
+        detail={"reason": "ALREADY_REVIEWED"},
+    )
+    conflict_detail["server_seq"] = seq_now  # type: ignore[index]
+    raise HTTPException(status_code=409, detail=conflict_detail)
 
 
 def create_idle_post(db: Database, user: Dict[str, Any], data: Dict[str, Any]) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Dict, Optional
 
@@ -59,7 +60,31 @@ FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
 
 
 def create_app(db_path: Optional[str] = None, enable_background_reclaimer: bool = True) -> FastAPI:
-    app = FastAPI(title="LabSync — 课题组算力与实验设备协同调度系统", version="1.2.0")
+    db = Database(db_path=db_path)
+    broadcaster = SyncBroadcaster()
+
+    @asynccontextmanager
+    async def lifespan(app_instance: FastAPI):
+        if enable_background_reclaimer:
+            async def _loop() -> None:
+                while True:
+                    await asyncio.sleep(30)
+                    try:
+                        events = reclaim_expired_reservations(db)
+                        if events:
+                            await broadcaster.broadcast_many(events)
+                    except Exception:
+                        pass
+
+            app_instance.state.reclaimer_task = asyncio.create_task(_loop())
+        try:
+            yield
+        finally:
+            task = getattr(app_instance.state, "reclaimer_task", None)
+            if task:
+                task.cancel()
+
+    app = FastAPI(title="LabSync — 课题组算力与实验设备协同调度系统", version="1.2.0", lifespan=lifespan)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=["*"],
@@ -79,8 +104,7 @@ def create_app(db_path: Optional[str] = None, enable_background_reclaimer: bool 
             except Exception:
                 pass
         return response
-    db = Database(db_path=db_path)
-    broadcaster = SyncBroadcaster()
+
     app.state.db = db
     app.state.broadcaster = broadcaster
     app.state.reclaimer_task = None
@@ -90,27 +114,6 @@ def create_app(db_path: Optional[str] = None, enable_background_reclaimer: bool 
 
     def admin_user(user: Dict[str, Any] = Depends(current_user)) -> Dict[str, Any]:
         return require_admin_role(user)
-
-    @app.on_event("startup")
-    async def _startup() -> None:
-        if enable_background_reclaimer:
-            async def _loop() -> None:
-                while True:
-                    await asyncio.sleep(30)
-                    try:
-                        events = reclaim_expired_reservations(db)
-                        if events:
-                            await broadcaster.broadcast_many(events)
-                    except Exception:
-                        pass
-
-            app.state.reclaimer_task = asyncio.create_task(_loop())
-
-    @app.on_event("shutdown")
-    async def _shutdown() -> None:
-        task = getattr(app.state, "reclaimer_task", None)
-        if task:
-            task.cancel()
 
     # ---------- Auth (Story 1.1) ----------
     @app.post("/api/auth/login")
