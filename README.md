@@ -35,9 +35,6 @@ pytest -v
 
 ---
 
-## 1.5 课程演示录屏（≥ 7 分钟完整实机演示）
-- 演示视频文件：`labsync-demo-video.mp4`（9 分 13 秒高清有声字幕版，基于 v3.0 界面实机录制，覆盖架构取舍与人类否决、独立登录注册、浅/深双主题、双窗实时增量同步、409 弹窗收起与审计实时刷新、7 天时间轴、CAS 编辑转让、P3/P1 候补递补、紧急插队审批、闲置算力板、模拟丢包自愈、`pytest -v` 23/23 实跑、实验 A 量化 ROI 复盘及 `bmb` 加分门禁；如仓库体积受限可上传至网盘/B 站并在此替换为可访问链接：`[演示录屏链接]`）。
-
 ## 2. 仓库交付物索引（10 项必交物 + 1 项 bmb 加分）
 
 | 路径 | 阶段 / 类型 | 核心内容 |
@@ -59,11 +56,11 @@ pytest -v
 
 ## 3. 组员分工
 
-| 姓名 / 学号 | 角色 | 负责模块与交付产物 |
-| :--- | :--- | :--- |
-| 黄宇豪 / 2601027166 | 组长（主要负责人） | 需求与规划：`product-brief.md`、`PRD.md`、`DESIGN.md`、`epics.md`；架构与并发引擎：`architecture.md`、`project-context.md`、`db.py`、`services.py`、`_bmad/custom/workflows/concurrency-audit/`；统筹 `decision-log.md` 与最终集成 |
-| 陈乐言 / 2601020057 | 第二负责人 | 实时同步与前端：`sync.py`、`main.py`、`src/frontend/*`、WebSocket 缺口自愈、`lan_launcher.py`；双冲刺排期与 `retrospective.md` 复盘撰写 |
-| 林大豪 / 2601020063 | 测试与实验负责人 | `tests/*`（23 项自动化用例）、`sprint-status.yaml` 状态流转、实验 A 证据归档与原始计时、`labsync-demo-video.mp4` 演示录屏 |
+| 姓名 / 学号 | 负责模块与交付产物 |
+| :--- | :--- |
+| 黄宇豪 / 2601027166 | 后端实现：`db.py`（SQLite WAL 仓储层与事务封装）、`services.py`（预约 CAS 并发引擎、候补递补、僵尸回收、统计口径）、`main.py` 路由与生命周期、`auth.py` 鉴权、`sync.py` 广播器 |
+| 陈乐言 / 2601020057 | 前端与交互：`src/frontend/*`（六视图双主题、序列号增量同步状态机、409 冲突恢复）、`lan_launcher.py` 局域网启动器、`decision-log.md` 与 `retrospective.md` 撰写 |
+| 林大豪 / 2601020063 | 规划与质量：`product-brief.md`、`PRD.md`、`DESIGN.md`、`architecture.md`、`epics.md`、`project-context.md`；`tests/*` 23 项自动化用例、实验 A 证据归档与计时、后端生命周期与鉴权的工程化改造 |
 
 ---
 
