@@ -4,8 +4,8 @@
 
 ## 1. 实验环境与控制变量
 - **同一操作者**：黄宇豪 / 2601027166
-- **同一执行日期**：2026-11-25
-- **同一宿主与模型**：WorkBuddy AI / DeepSeek-V4.1-Flash
+- **同一执行日期**：2026-11-30
+- **同一模型组合**：gemini4neon / DeepSeek4.1Flash / ChatGPT6.2sol（两组使用完全相同的模型组合）
 - **同一评审标准**：`_bmad/custom/workflows/concurrency-audit/checklist.md`（6 条强制门禁）+ 10 路并发 HTTP 压测
 
 ---

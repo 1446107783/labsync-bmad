@@ -24,8 +24,8 @@
 - **对照组（Y）— Story 4.3（闲置算力公告板：发布/认领/关闭）**：同样涉及鉴权校验（仅发布者/管理员可关闭）、状态前置检查（仅 `OPEN` 可认领或关闭）、SQL 原子 CAS 防双领/防关闭与认领竞态、409 冲突快照返回与实时广播。执行时在干净会话中**仅提供口述需求，不提供任何 BMAD 上游文档**。
 - **实验环境记录**：
   - 操作者：黄宇豪（2601027166）
-  - 执行日期：2026-11-25
-  - 宿主与模型：WorkBuddy AI / DeepSeek-V4.1-Flash
+  - 执行日期：2026-11-30
+  - 模型：gemini4neon / DeepSeek4.1Flash / ChatGPT6.2sol（两组使用完全相同的模型组合）
   - 评审标准：统一采用 `_bmad/custom/workflows/concurrency-audit/checklist.md` + 自动化并发压测脚本
   - **原始会话、首轮输出、评审驳回与计时明细**：详见 [_bmad-output/implementation-artifacts/experiment-a-evidence.md](./_bmad-output/implementation-artifacts/experiment-a-evidence.md)
 
